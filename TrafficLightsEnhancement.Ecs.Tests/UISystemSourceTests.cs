@@ -51,6 +51,16 @@ public sealed class UISystemSourceTests
     }
 
     [Fact]
+    public void Demolition_routes_the_open_panel_through_the_selection_lifetime_check()
+    {
+        string updates = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "Update", "ModificationUpdateSystem.cs"));
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));
+        Assert.Matches(@"!m_UISystem\.HasLiveSelection\)\s*\{\s*m_UISystem\.ChangeSelectedEntity\(Entity\.Null\)", ExtractMethod(updates, "protected override void OnUpdate"));
+        string change = ExtractMethod(ui, "public void ChangeSelectedEntity");
+        Assert.Matches(@"if \(m_MainPanelState != MainPanelState.Hidden\)\s*\{\s*SetMainPanelState\(HasLiveSelection \? MainPanelState.Empty : m_MainPanelState\);", change);
+    }
+
+    [Fact]
     public void Queued_panel_transition_resolves_actual_state_before_publishing_or_enabling_the_tool()
     {
         string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));

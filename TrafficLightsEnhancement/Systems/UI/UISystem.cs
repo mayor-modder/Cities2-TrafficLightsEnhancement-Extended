@@ -446,9 +446,10 @@ public partial class UISystem: ExtendedUISystemBase
             }
             else
             {
+                // After demolition the group list can stay open. ResolvePanelState handles junction-only editors.
                 if (m_MainPanelState != MainPanelState.Hidden)
                 {
-                    SetMainPanelState(MainPanelState.Empty);
+                    SetMainPanelState(HasLiveSelection ? MainPanelState.Empty : m_MainPanelState);
                 }
                 m_TspDiagnosticsSelectedEntity = Entity.Null;
                 m_SelectedEntity = entity;
