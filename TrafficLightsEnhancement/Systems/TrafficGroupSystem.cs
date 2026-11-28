@@ -798,6 +798,8 @@ public partial class TrafficGroupSystem : GameSystemBase
 
 		var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
 		group.m_GreenWaveEnabled = enabled;
+		if (!enabled)
+			EntityManager.RemoveComponent<GreenWaveSignalSample>(groupEntity);
 		EntityManager.SetComponentData(groupEntity, group);
 
 		if (enabled)
@@ -1004,6 +1006,8 @@ public partial class TrafficGroupSystem : GameSystemBase
 
 		var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
 		group.m_IsCoordinated = coordinated;
+		if (!coordinated)
+			EntityManager.RemoveComponent<GreenWaveSignalSample>(groupEntity);
 		
 		if (coordinated)
 		{
@@ -1065,6 +1069,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		// Green wave mode: update member cycle timers for offset-based staggering
 		var leaderPattern = GetJunctionPattern(leaderEntity);
 		float[] leaderPhaseEnds = null;
+		int longestDelay = 0;
 		var members = GetGroupMembers(groupEntity);
 		
 		foreach (var memberEntity in members)
@@ -1091,13 +1096,13 @@ public partial class TrafficGroupSystem : GameSystemBase
 				{
 					memberData.RefreshGreenWaveTiming(group, leaderPhaseEnds, phaseCount, leaderPattern);
 					EntityManager.SetComponentData(memberEntity, memberData);
-					continue;
 				}
 			}
 			if (memberData.m_SignalDelay == 0)
 			{
 				continue;
 			}
+			longestDelay = math.max(longestDelay, memberData.GreenWaveHistoryDelay);
 
 			float memberCyclePos = TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, memberData.m_SignalDelay, group.m_CycleLength);
 
@@ -1106,6 +1111,17 @@ public partial class TrafficGroupSystem : GameSystemBase
 		}
 
 		members.Dispose();
+		if (longestDelay > 0 && leaderPattern == CustomTrafficLights.Patterns.CustomPhase)
+		{
+			if (!EntityManager.TryGetBuffer<GreenWaveSignalSample>(groupEntity, false, out var history))
+				history = EntityManager.AddBuffer<GreenWaveSignalSample>(groupEntity);
+			if (history.Length < longestDelay + 2)
+				GreenWaveSignalSample.Grow(history, math.ceilpow2(longestDelay + 2));
+		}
+		else if (EntityManager.HasBuffer<GreenWaveSignalSample>(groupEntity))
+		{
+			EntityManager.RemoveComponent<GreenWaveSignalSample>(groupEntity);
+		}
 	}
 
 	private bool TryMapLeaderPhase(
@@ -1192,8 +1208,10 @@ public partial class TrafficGroupSystem : GameSystemBase
 			return;
 		}
 
+		ClearLeaderSignalHistory(groupEntity);
 		if (!TryGetLeaderPhaseEnds(leaderEntity, out var leaderPhaseEnds))
 		{
+			CalculateGreenWaveTiming(groupEntity);
 			return;
 		}
 
@@ -1318,6 +1336,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		else
 		{
 			// Without a usable cycle length, use the inherited distance-based offset.
+			member.ClearGreenWaveTimingInputs();
 			int phaseOffset = member.m_SignalDelay != 0 ? member.m_SignalDelay : travelDelay;
 			member.m_PhaseOffset = phaseOffset;
 			member.m_MemberCycleTimer = TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, phaseOffset, group.m_CycleLength);
@@ -1336,6 +1355,18 @@ public partial class TrafficGroupSystem : GameSystemBase
 
 		member.RefreshGreenWaveTiming(group, leaderPhaseEnds, GetPhaseCount(memberEntity), GetJunctionPattern(member.m_LeaderEntity));
 		EntityManager.SetComponentData(memberEntity, member);
+	}
+
+	public void RefreshLeaderPhaseOffsets(Entity groupEntity)
+	{
+		ClearLeaderSignalHistory(groupEntity);
+		CalculateGreenWaveTiming(groupEntity);
+	}
+
+	private void ClearLeaderSignalHistory(Entity groupEntity)
+	{
+		if (EntityManager.TryGetBuffer<GreenWaveSignalSample>(groupEntity, false, out var history))
+			history.Clear();
 	}
 
 	private int GetPhaseCount(Entity junctionEntity)

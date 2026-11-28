@@ -24,6 +24,15 @@ public struct TrafficGroupMember : IComponentData, ISerializable
     private Entity m_TimingLeader;
     private int m_TimingPhaseCount;
     private CustomTrafficLights.Patterns m_TimingLeaderPattern;
+    public int GreenWaveHistoryDelay { get; private set; }
+
+    public void ClearGreenWaveTimingInputs()
+    {
+        m_TimingLeader = Entity.Null;
+        m_TimingPhaseCount = 0;
+        m_TimingLeaderPattern = default;
+        GreenWaveHistoryDelay = 0;
+    }
 
     public bool NeedsGreenWaveRefresh(int phaseCount, CustomTrafficLights.Patterns leaderPattern) =>
         m_TimingLeader != m_LeaderEntity || m_TimingPhaseCount != phaseCount || m_TimingLeaderPattern != leaderPattern;
@@ -36,6 +45,8 @@ public struct TrafficGroupMember : IComponentData, ISerializable
         m_TimingLeaderPattern = leaderPattern;
         float cycleLength = leaderPhaseEnds.Length == 0 ? 0f : leaderPhaseEnds[leaderPhaseEnds.Length - 1];
         float arrivalTime = mainPhaseStartTime + m_SignalDelay;
+        GreenWaveHistoryDelay = leaderPattern == CustomTrafficLights.Patterns.CustomPhase
+            ? (int)TrafficGroupTimingPolicy.WrapCyclePosition(arrivalTime, 0f, cycleLength) : 0;
         // Group setup also gives vanilla and predefined leaders a placeholder phase buffer.
         m_PhaseOffset = leaderPattern == CustomTrafficLights.Patterns.CustomPhase
             ? TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(arrivalTime, leaderPhaseEnds, phaseCount)
@@ -59,6 +70,7 @@ public struct TrafficGroupMember : IComponentData, ISerializable
 
     public void Deserialize<TReader>(TReader reader) where TReader : IReader
     {
+        ClearGreenWaveTimingInputs();
         reader.Read(out int version);  // Read but validate if needed
         reader.Read(out m_GroupEntity);
         reader.Read(out m_LeaderEntity);

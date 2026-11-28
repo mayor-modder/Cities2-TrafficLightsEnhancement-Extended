@@ -1,4 +1,7 @@
 using C2VM.TrafficLightsEnhancement.Components;
+using C2VM.TrafficLightsEnhancement.Systems.TrafficLightSystems.Simulation;
+using Game.Net;
+using Unity.Entities;
 using Patterns = C2VM.TrafficLightsEnhancement.Components.CustomTrafficLights.Patterns;
 using Xunit;
 
@@ -8,6 +11,35 @@ public sealed class TrafficGroupMemberTimingTests
 {
     private static TrafficGroup GroupClock(float timer, float length) =>
         new TrafficGroup { m_CycleTimer = timer, m_CycleLength = length };
+
+    [Fact]
+    public void Custom_green_wave_delays_the_leaders_actual_phase_and_clearance_state()
+    {
+        var leader = new Entity { Index = 1, Version = 1 };
+        var member = new TrafficGroupMember { m_LeaderEntity = leader, m_SignalDelay = 20 };
+        member.RefreshGreenWaveTiming(GroupClock(30, 35), [30, 35], 2, Patterns.CustomPhase);
+        using var samples = new TestBuffer<GreenWaveSignalSample>(new GreenWaveSignalSample[32]);
+        var history = samples.Buffer;
+        const uint stride = GreenWaveSignalSample.UpdateInterval * GreenWaveSignalSample.ShardCount;
+        for (uint tick = 0; tick <= 51; tick++)
+        {
+            bool second = tick % 35 >= 30;
+            bool ending = tick % 35 == 29;
+            var actual = new TrafficGroupMasterSignalState(ending ? TrafficLightState.Ending : TrafficLightState.Ongoing,
+                second ? (byte)2 : (byte)1, ending ? (byte)2 : (byte)0, 3, tick, 2);
+            GreenWaveSignalSample.Record(history, leader, tick * stride + 8, actual);
+            if (tick == 30 || tick == 49 || tick == 50)
+            {
+                Assert.True(GreenWaveSignalSample.TryRead(history, leader, tick * stride + 8, member.GreenWaveHistoryDelay, out var delayed));
+                Assert.Equal(tick - 20, delayed.CustomTimer);
+                Assert.Equal(tick == 50 ? 2 : 1, delayed.CurrentSignalGroup);
+                Assert.Equal(tick == 49 ? 2 : 0, delayed.NextSignalGroup);
+                Assert.Equal(tick == 49 ? TrafficLightState.Ending : TrafficLightState.Ongoing, delayed.State);
+                Assert.True(GreenWaveSignalSample.TryRead(history, leader, tick * stride + 4, member.GreenWaveHistoryDelay, out var earlierShard));
+                Assert.Equal(tick - 21, earlierShard.CustomTimer);
+            }
+        }
+    }
 
     [Fact]
     public void Live_timing_inputs_invalidate_the_offset_after_road_edits_or_pattern_changes()

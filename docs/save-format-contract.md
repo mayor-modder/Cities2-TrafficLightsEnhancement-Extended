@@ -136,6 +136,8 @@ treated as save data:
 - `TrafficGroupMember.m_TimingLeader`, `m_TimingPhaseCount`, and
   `m_TimingLeaderPattern` track the inputs used to compute the follower's
   offset. Group synchronization rebuilds them after loading.
+- The custom green-wave replay delay and `GreenWaveSignalSample` buffer are
+  runtime-only. A loaded group collects fresh controller history.
 - `TransitSignalPriorityRequest`, the latched current request state. Includes
   `m_OnDedicatedLane`, which records whether the active bus request was detected
   on a marked (PublicOnly) bus lane. This field is derived fresh each tick from

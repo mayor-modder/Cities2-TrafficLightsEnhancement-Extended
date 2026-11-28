@@ -152,10 +152,13 @@ path, but it now requires the same complete physical movement map. When green
 wave is disabled, that path translates the stored leader phase before copying
 state and timers.
 
-When green wave is enabled, followers use offset-based timing instead of direct
-lockstep copying. The leader phase is translated to the equivalent local
-movement first; signal delays and phase offsets then stagger member cycle
-positions while staying tied to the leader's cycle.
+For a custom-phase green wave, the controller records the leader's current
+phase, pending phase, transition state and timers at each signal update. A
+follower replays the sample from its travel delay in controller ticks, mapping
+both movements to its own junction. The delay wraps across the configured
+cycle. While history fills after loading or editing the leader, or when the
+required sample is unavailable, the follower uses its calculated phase offset.
+Vanilla and predefined leaders use the offset calculation throughout.
 
 ## Green-Wave Timing
 

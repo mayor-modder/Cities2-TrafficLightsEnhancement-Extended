@@ -8,6 +8,18 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class TrafficGroupSystemSourceTests
 {
     [Fact]
+    public void Custom_green_waves_replay_the_delayed_controller_snapshot_in_both_sync_paths()
+    {
+        string simulation = File.ReadAllText(GetCustomStateMachinePath());
+        string patched = File.ReadAllText(GetPatchedTrafficLightSystemPath());
+        string publish = ExtractMethod(patched, "private void PublishSameTickMasterState");
+        Assert.Contains("GreenWaveSignalSample.Record", publish);
+        string sync = ExtractMethod(simulation, "public static void SyncSignalGroupWithLeader");
+        Assert.Contains("GreenWaveSignalSample.TryRead", sync);
+        Assert.Contains("group.m_MasterCustomTimer, group.m_MasterSignalGroupCount", simulation);
+    }
+
+    [Fact]
     public void Green_wave_coordination_observes_live_follower_counts_and_leader_pattern_changes()
     {
         string method = ExtractMethod(File.ReadAllText(GetTrafficGroupSystemPath()), "private void ApplyCoordination");
@@ -530,7 +542,7 @@ public sealed class TrafficGroupSystemSourceTests
             execute);
         Assert.Contains("CustomStateMachine.SyncSignalGroupWithLeader", execute);
         Assert.Contains(
-            "PublishSameTickMasterState(groupEntity, trafficLights, customTrafficLights);",
+            "PublishSameTickMasterState(groupEntity, currentEntity, trafficLights, customTrafficLights);",
             execute);
     }
 
@@ -556,7 +568,7 @@ public sealed class TrafficGroupSystemSourceTests
                 @"m_CurrentSignalGroup\s*=.*?mappedPhase.*?m_NextSignalGroup\s*=.*?mappedNext",
                 RegexOptions.Singleline),
             syncSource);
-        Assert.Contains("masterState.NextSignalGroup == 0", syncSource);
+        Assert.Contains("masterState.NextSignalGroup != 0", syncSource);
         Assert.DoesNotContain("UpdateGroupedBaseFollowerIndependently", execute);
         Assert.DoesNotContain("MapRequiredOneBasedPhase", syncSource);
         Assert.DoesNotContain("MapOptionalOneBasedPhase", syncSource);

@@ -2818,7 +2818,7 @@ public partial class UISystem
         var groups = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
         if (member.m_IsGroupLeader)
         {
-            groups.CalculateGreenWaveTiming(member.m_GroupEntity);
+            groups.RefreshLeaderPhaseOffsets(member.m_GroupEntity);
         }
         else
         {
