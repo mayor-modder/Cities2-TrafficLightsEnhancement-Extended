@@ -163,7 +163,7 @@ Verified from code and tests: green-wave cycle wrapping and phase-offset math
 are centralized in `TrafficGroupTimingPolicy`. That helper intentionally keeps
 traffic-group phase numbers one-based when talking to `TrafficLights`, while
 enhanced green-wave offsets remain zero-based because they are later added to a
-zero-based phase index. Enhanced timing wraps the arrival into the leader's
+zero-based phase index. With a custom-phase leader, timing wraps the arrival into the leader's
 cycle and finds its phase using cumulative maximum durations. An arrival
 exactly at a phase end belongs to the next phase. Negative arrivals use the
 equivalent signed offset in the follower's phase range. Runtime paths translate
@@ -172,9 +172,10 @@ signal groups. Current phase is required, while next phase is optional: zero
 remains zero to mean that no next phase is pending.
 
 `CalculateGreenWaveTiming(...)` refreshes each follower from its stored signal
-delay and the leader's phase boundaries. With no usable custom schedule, it
-uses the stored delay as the offset, or a distance-based estimate when that
-delay is zero.
+delay. For vanilla and predefined leaders, a placeholder phase buffer supplies
+the cycle length. Timing divides that cycle evenly across each follower's phase
+count. When the buffer supplies no usable cycle length, timing uses the stored
+delay as the offset, or a distance-based estimate when that delay is zero.
 
 Adding a follower initializes its timing from its distance to the leader.
 Reordering the leader's phases refreshes follower offsets using the new phase

@@ -15,7 +15,8 @@ public sealed class TrafficGroupSystemSourceTests
         Assert.InRange(setLength, 0, method.IndexOf("SetComponentData(groupEntity, group)", StringComparison.Ordinal) - 1);
         Assert.Contains("if (!group.m_GreenWaveEnabled)", method);
         Assert.Contains("if (memberEntity == leaderEntity)", method);
-        Assert.Contains("member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity))", method);
+        Assert.Contains("var leaderPattern = GetJunctionPattern(leaderEntity)", method);
+        Assert.Contains("member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern)", method);
         Assert.Contains("SetComponentData(memberEntity, member)", method);
         Assert.DoesNotContain("m_SignalDelay =", method);
     }
@@ -86,7 +87,7 @@ public sealed class TrafficGroupSystemSourceTests
             "TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, memberData.m_SignalDelay, group.m_CycleLength)",
             applyCoordinationSource);
         Assert.Contains(
-            "member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), mainPhaseStartTime)",
+            "member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern, mainPhaseStartTime)",
             followerTiming);
         Assert.Contains("calculateSignalDelay: true, mainPhaseStartTime: mainPhaseStartTime", enhancedGreenWaveSource);
         Assert.Contains(

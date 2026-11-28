@@ -228,11 +228,14 @@ public partial class TrafficGroupSystem : GameSystemBase
 
 	private bool UsesCustomPhase(Entity junctionEntity)
 	{
-		return EntityManager.TryGetComponent(
-			       junctionEntity,
-			       out CustomTrafficLights customTrafficLights)
-		       && customTrafficLights.GetPatternOnly()
-		       == CustomTrafficLights.Patterns.CustomPhase;
+		return GetJunctionPattern(junctionEntity) == CustomTrafficLights.Patterns.CustomPhase;
+	}
+
+	private CustomTrafficLights.Patterns GetJunctionPattern(Entity junctionEntity)
+	{
+		return EntityManager.TryGetComponent(junctionEntity, out CustomTrafficLights lights)
+			? lights.GetPatternOnly()
+			: CustomTrafficLights.Patterns.Vanilla;
 	}
 
 	private void LogMovementMappingFailureIfChanged(
@@ -477,7 +480,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		else if (group.m_GreenWaveEnabled && EntityManager.TryGetComponent<Node>(leaderEntity, out var leaderNode))
 		{
 			TryGetLeaderPhaseEnds(leaderEntity, out var leaderPhaseEnds);
-			UpdateGreenWaveFollowerTiming(junctionEntity, leaderNode.m_Position, group, leaderPhaseEnds, calculateSignalDelay: true);
+			UpdateGreenWaveFollowerTiming(junctionEntity, leaderNode.m_Position, group, leaderPhaseEnds, GetJunctionPattern(leaderEntity), calculateSignalDelay: true);
 		}
 		
 		if (group.m_IsCoordinated && !isLeader)
@@ -767,6 +770,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		float3 leaderPosition = leaderNode.m_Position;
 
 		TryGetLeaderPhaseEnds(leaderEntity, out var leaderPhaseEnds);
+		var leaderPattern = GetJunctionPattern(leaderEntity);
 		var members = GetGroupMembers(groupEntity);
 
 		foreach (var memberEntity in members)
@@ -779,7 +783,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 				continue;
 			}
 
-			UpdateGreenWaveFollowerTiming(memberEntity, leaderPosition, group, leaderPhaseEnds, calculateSignalDelay: false);
+			UpdateGreenWaveFollowerTiming(memberEntity, leaderPosition, group, leaderPhaseEnds, leaderPattern, calculateSignalDelay: false);
 		}
 
 		members.Dispose();
@@ -1187,6 +1191,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		}
 
 		using var members = GetGroupMembers(groupEntity);
+		var leaderPattern = GetJunctionPattern(leaderEntity);
 		foreach (var memberEntity in members)
 		{
 			if (memberEntity == leaderEntity)
@@ -1195,7 +1200,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			}
 
 			var member = EntityManager.GetComponentData<TrafficGroupMember>(memberEntity);
-			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity));
+			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern);
 			EntityManager.SetComponentData(memberEntity, member);
 		}
 	}
@@ -1252,6 +1257,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		}
 
 		float mainPhaseStartTime = mainPhaseIndex <= 0 ? 0f : leaderPhaseEnds[math.min(mainPhaseIndex, leaderPhaseEnds.Length) - 1];
+		var leaderPattern = GetJunctionPattern(leaderEntity);
 
 		var members = GetGroupMembers(groupEntity);
 
@@ -1268,14 +1274,14 @@ public partial class TrafficGroupSystem : GameSystemBase
 				continue;
 			}
 
-			UpdateGreenWaveFollowerTiming(memberEntity, leaderPosition, group, leaderPhaseEnds, calculateSignalDelay: true, mainPhaseStartTime: mainPhaseStartTime);
+			UpdateGreenWaveFollowerTiming(memberEntity, leaderPosition, group, leaderPhaseEnds, leaderPattern, calculateSignalDelay: true, mainPhaseStartTime: mainPhaseStartTime);
 		}
 
 		members.Dispose();
 	}
 
 	private void UpdateGreenWaveFollowerTiming(Entity memberEntity, float3 leaderPosition, TrafficGroup group,
-		float[] leaderPhaseEnds, bool calculateSignalDelay, float mainPhaseStartTime = 0f)
+		float[] leaderPhaseEnds, CustomTrafficLights.Patterns leaderPattern, bool calculateSignalDelay, float mainPhaseStartTime = 0f)
 	{
 		if (!EntityManager.TryGetComponent<Node>(memberEntity, out var node))
 		{
@@ -1291,11 +1297,11 @@ public partial class TrafficGroupSystem : GameSystemBase
 			{
 				member.m_SignalDelay = travelDelay;
 			}
-			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), mainPhaseStartTime);
+			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern, mainPhaseStartTime);
 		}
 		else
 		{
-			// Leaders without a custom phase schedule use the inherited distance-based offset.
+			// Without a usable cycle length, use the inherited distance-based offset.
 			int phaseOffset = member.m_SignalDelay != 0 ? member.m_SignalDelay : travelDelay;
 			member.m_PhaseOffset = phaseOffset;
 			member.m_MemberCycleTimer = TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, phaseOffset, group.m_CycleLength);
