@@ -88,7 +88,6 @@ public struct ExtraTypeHandle
     [ReadOnly]
     public ComponentLookup<TrafficGroup> m_TrafficGroup;
 
-    [ReadOnly]
     public ComponentLookup<TrafficGroupRuntimeData> m_TrafficGroupRuntimeData;
 
     public BufferLookup<GreenWaveSignalSample> m_GreenWaveHistory;
@@ -162,7 +161,7 @@ public struct ExtraTypeHandle
         m_SecondaryLane = state.GetComponentLookup<NetSecondaryLane>(isReadOnly: true);
         m_TrafficGroupMember = state.GetComponentLookup<TrafficGroupMember>(isReadOnly: true);
         m_TrafficGroup = state.GetComponentLookup<TrafficGroup>(isReadOnly: true);
-        m_TrafficGroupRuntimeData = state.GetComponentLookup<TrafficGroupRuntimeData>(isReadOnly: true);
+        m_TrafficGroupRuntimeData = state.GetComponentLookup<TrafficGroupRuntimeData>(isReadOnly: false);
         m_GreenWaveHistory = state.GetBufferLookup<GreenWaveSignalSample>(isReadOnly: false);
         m_TrafficGroupPhaseMapping = state.GetComponentLookup<TrafficGroupPhaseMapping>(isReadOnly: true);
         m_TrafficGroupLockstepDebugState =

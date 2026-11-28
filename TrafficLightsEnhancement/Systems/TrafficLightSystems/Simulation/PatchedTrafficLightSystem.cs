@@ -871,8 +871,12 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
             var state = new TrafficGroupMasterSignalState(trafficLights.m_State, trafficLights.m_CurrentSignalGroup,
                 trafficLights.m_NextSignalGroup, trafficLights.m_Timer, customTrafficLights.m_Timer, trafficLights.m_SignalGroupCount);
             m_SameTickMasterState.AsParallelWriter().TryAdd(groupEntity, state);
-            if (m_ExtraTypeHandle.m_GreenWaveHistory.TryGetBuffer(groupEntity, out var history) && history.Length > 0)
-                GreenWaveSignalSample.Record(history, leader, m_SimulationFrame, state);
+            if (m_ExtraTypeHandle.m_GreenWaveHistory.TryGetBuffer(groupEntity, out var history) && history.Length > 0
+                && m_ExtraTypeHandle.m_TrafficGroupRuntimeData.TryGetComponent(groupEntity, out var runtimeData))
+            {
+                GreenWaveSignalSample.Record(history, leader, m_SimulationFrame, state, ref runtimeData.m_GreenWavePhaseStarts);
+                m_ExtraTypeHandle.m_TrafficGroupRuntimeData[groupEntity] = runtimeData;
+            }
         }
 
         private void CollectAndResetGroupedBaseDemand(

@@ -4,6 +4,26 @@ using Unity.Entities;
 
 namespace C2VM.TrafficLightsEnhancement.Components;
 
+// One timestamp per mappable leader movement, shared by all samples of the group.
+public unsafe struct GreenWavePhaseStarts
+{
+    private const int MaxPhases = global::TrafficLightsEnhancement.Logic.TrafficGroups.TrafficGroupMovementMappingPolicy.MaximumMappedPhaseCount;
+    private fixed uint m_Frames[MaxPhases];
+    private int m_Seen;
+
+    public int Record(byte phase, uint frame, int previousPeriod, int framesPerTick)
+    {
+        int index = phase - 1;
+        if (index < 0 || index >= MaxPhases) return previousPeriod;
+        int bit = 1 << index;
+        int period = (m_Seen & bit) == 0 ? previousPeriod
+            : (int)(unchecked(frame - m_Frames[index]) / framesPerTick);
+        m_Frames[index] = frame;
+        m_Seen |= bit;
+        return period;
+    }
+}
+
 // Transient history of actual controller decisions, including amber and clearance states.
 [InternalBufferCapacity(0)]
 public struct GreenWaveSignalSample : IBufferElementData
@@ -19,33 +39,23 @@ public struct GreenWaveSignalSample : IBufferElementData
     private Entity m_Leader;
     private uint m_Frame;
     private TrafficGroupMasterSignalState m_State;
-    private byte m_AnchorPhase;
-    private uint m_AnchorFrame;
     private int m_ObservedPeriod;
 
     private static int Slot(uint frame, int length) => (int)((frame / FramesPerTick) % (uint)length);
 
     public static void Record(DynamicBuffer<GreenWaveSignalSample> history, Entity leader, uint frame,
-        TrafficGroupMasterSignalState state)
+        TrafficGroupMasterSignalState state, ref GreenWavePhaseStarts phaseStarts)
     {
         var sample = history[Slot(unchecked(frame - FramesPerTick), history.Length)];
         if (sample.m_Leader != leader || unchecked(frame - sample.m_Frame) != FramesPerTick
             || sample.m_State.SignalGroupCount != state.SignalGroupCount)
+        {
             sample = default;
+            phaseStarts = default;
+        }
         // Starting the same movement again measures a full cycle including its clearance.
         if (state.State == Game.Net.TrafficLightState.Ongoing && state.CustomTimer == 0 && state.CurrentSignalGroup != 0)
-        {
-            if (sample.m_AnchorPhase == state.CurrentSignalGroup)
-            {
-                sample.m_ObservedPeriod = (int)(unchecked(frame - sample.m_AnchorFrame) / FramesPerTick);
-                sample.m_AnchorFrame = frame;
-            }
-            else if (sample.m_AnchorPhase == 0)
-            {
-                sample.m_AnchorPhase = state.CurrentSignalGroup;
-                sample.m_AnchorFrame = frame;
-            }
-        }
+            sample.m_ObservedPeriod = phaseStarts.Record(state.CurrentSignalGroup, frame, sample.m_ObservedPeriod, FramesPerTick);
         sample.m_Leader = leader;
         sample.m_Frame = frame;
         sample.m_State = state;

@@ -291,14 +291,15 @@ public readonly struct TrafficGroupPhaseMap
         return memberPhase >= 1 && memberPhase <= _memberPhaseCount;
     }
 
-    public bool TryMapLeaderToMember(int leaderPhase, int offset, out int memberPhase)
+    public bool TryMapLeaderToMember(int leaderPhase, int travelOffset, out int memberPhase)
     {
         if (!_isComplete || leaderPhase < 1 || leaderPhase > _leaderPhaseCount)
         {
             memberPhase = 0;
             return false;
         }
-        int shifted = TrafficGroupTimingPolicy.WrapZeroBasedPhase(leaderPhase - 1 + offset % _leaderPhaseCount, _leaderPhaseCount);
+        // A delayed follower serves the movement the leader served earlier.
+        int shifted = TrafficGroupTimingPolicy.WrapZeroBasedPhase(leaderPhase - 1 - travelOffset % _leaderPhaseCount, _leaderPhaseCount);
         return TryMapLeaderToMember(shifted + 1, out memberPhase);
     }
 

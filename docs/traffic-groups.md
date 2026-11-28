@@ -157,7 +157,8 @@ phase, pending phase, transition state and timers at each signal update. A
 follower replays the sample from its travel delay in controller ticks, mapping
 both movements to its own junction. A positive delay includes every elapsed
 controller tick, including clearance. For a negative advance the follower uses
-the last measured interval between starts of the same leader movement. This
+the last measured interval between starts of a recurring leader movement. The
+group tracks each movement separately so skipped phases can drop out. This
 reproduces an advance exactly for a repeating cycle. With adaptive timing it
 uses the previous cycle as an estimate. Until the required history is available
 after loading or editing the leader, the follower uses its calculated phase offset.
@@ -174,8 +175,8 @@ enhanced green-wave offsets remain zero-based because they are later added to a
 zero-based phase index. With a custom-phase leader, timing wraps the arrival into the leader's
 cycle and finds its phase using cumulative maximum durations. An arrival
 exactly at a phase end belongs to the next phase. Negative arrivals use the
-equivalent signed offset. Runtime paths apply the offset within the leader's
-sequence and translate that movement through the follower's physical map.
+equivalent signed offset. Runtime paths step backward through the leader's
+sequence for a positive travel delay, then translate that movement through the follower's physical map.
 Follower-only movements stay outside the coordinated sequence. Current phase is required, while next phase is optional: zero
 remains zero to mean that no next phase is pending.
 

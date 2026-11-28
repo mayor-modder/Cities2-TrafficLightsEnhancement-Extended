@@ -5,6 +5,17 @@ namespace TrafficLightsEnhancement.Tests.TrafficGroups;
 
 public sealed class TrafficGroupPhaseMapTests
 {
+    [Theory]
+    [InlineData(1, 3)]
+    [InlineData(-1, 2)]
+    public void Travel_delay_lags_and_advance_leads_on_a_three_phase_junction(int travelOffset, int expected)
+    {
+        var phases = new[] { Phase(1, roadAxes: 1), Phase(2, roadAxes: 2), Phase(3, roadAxes: 4) };
+        Assert.True(TrafficGroupMovementMappingPolicy.TryBuild(phases, phases, out var map));
+        Assert.True(map.TryMapLeaderToMember(1, travelOffset, out int actual));
+        Assert.Equal(expected, actual);
+    }
+
     [Fact]
     public void Offset_in_leader_order_skips_a_follower_only_side_street()
     {

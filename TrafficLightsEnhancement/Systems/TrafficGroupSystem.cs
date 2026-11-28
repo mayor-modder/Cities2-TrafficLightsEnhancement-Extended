@@ -140,17 +140,17 @@ public partial class TrafficGroupSystem : GameSystemBase
 			return;
 		}
 
-		var runtimeData = new TrafficGroupRuntimeData
+		if (EntityManager.TryGetComponent(groupEntity, out TrafficGroupRuntimeData runtimeData))
 		{
-			m_LeaderUpdateFrameIndex = updateFrame.m_Index
-		};
-		if (EntityManager.HasComponent<TrafficGroupRuntimeData>(groupEntity))
-		{
-			EntityManager.SetComponentData(groupEntity, runtimeData);
+			if (runtimeData.m_LeaderUpdateFrameIndex != updateFrame.m_Index)
+			{
+				runtimeData.m_LeaderUpdateFrameIndex = updateFrame.m_Index;
+				EntityManager.SetComponentData(groupEntity, runtimeData);
+			}
 		}
 		else
 		{
-			EntityManager.AddComponentData(groupEntity, runtimeData);
+			EntityManager.AddComponentData(groupEntity, new TrafficGroupRuntimeData { m_LeaderUpdateFrameIndex = updateFrame.m_Index });
 		}
 	}
 
