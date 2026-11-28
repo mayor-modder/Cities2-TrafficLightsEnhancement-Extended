@@ -73,6 +73,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			}
 
 			Entity leaderEntity = GetGroupLeader(groupEntity);
+			RefreshRebuiltLeaderLanes(groupEntity, leaderEntity);
 			RefreshGroupRuntimeState(groupEntity, leaderEntity);
 			RefreshMovementMappings(groupEntity, leaderEntity);
 			
@@ -1117,7 +1118,10 @@ public partial class TrafficGroupSystem : GameSystemBase
 		if ((longestDelay > 0 || hasAdvance) && leaderPattern == CustomTrafficLights.Patterns.CustomPhase)
 		{
 			if (!EntityManager.TryGetBuffer<GreenWaveSignalSample>(groupEntity, false, out var history))
+			{
+				RefreshLeaderLaneAssignments(groupEntity, leaderEntity);
 				history = EntityManager.AddBuffer<GreenWaveSignalSample>(groupEntity);
+			}
 			if (hasAdvance)
 				longestDelay = math.max(longestDelay, math.max(1, GreenWaveSignalSample.ObservedPeriod(history, leaderEntity, m_SimulationSystem.frameIndex)));
 			int length = GreenWaveSignalSample.NextLength(history, longestDelay, m_SimulationSystem.frameIndex);
@@ -1374,6 +1378,43 @@ public partial class TrafficGroupSystem : GameSystemBase
 	{
 		if (EntityManager.TryGetBuffer<GreenWaveSignalSample>(groupEntity, false, out var history))
 			history.Clear();
+	}
+
+	private void RefreshRebuiltLeaderLanes(Entity groupEntity, Entity leaderEntity)
+	{
+		if (!EntityManager.HasComponent<GreenWaveLeaderLanesRebuilt>(groupEntity))
+			return;
+
+		EntityManager.RemoveComponent<GreenWaveLeaderLanesRebuilt>(groupEntity);
+		if (RefreshLeaderLaneAssignments(groupEntity, leaderEntity))
+			ClearLeaderSignalHistory(groupEntity);
+	}
+
+	private bool RefreshLeaderLaneAssignments(Entity groupEntity, Entity leaderEntity)
+	{
+		if (!EntityManager.TryGetBuffer<GreenWaveLeaderLaneAssignment>(groupEntity, false, out var previous))
+			previous = EntityManager.AddBuffer<GreenWaveLeaderLaneAssignment>(groupEntity);
+
+		EntityManager.TryGetBuffer<SubLane>(leaderEntity, true, out var subLanes);
+		int oldCount = previous.Length;
+		int count = subLanes.IsCreated ? subLanes.Length : 0;
+		bool changed = oldCount != count;
+		previous.ResizeUninitialized(count);
+		for (int i = 0; i < count; i++)
+		{
+			Entity laneEntity = subLanes[i].m_SubLane;
+			GreenWaveLeaderLaneAssignment current = default;
+			if (EntityManager.TryGetComponent(laneEntity, out LaneSignal signal))
+			{
+				EntityManager.TryGetComponent(laneEntity, out Lane lane);
+				EntityManager.TryGetComponent(laneEntity, out ExtraLaneSignal extra);
+				current = new GreenWaveLeaderLaneAssignment(laneEntity, lane, signal, extra);
+			}
+
+			changed |= i >= oldCount || !current.Matches(previous[i]);
+			previous[i] = current;
+		}
+		return changed;
 	}
 
 	private int GetPhaseCount(Entity junctionEntity)

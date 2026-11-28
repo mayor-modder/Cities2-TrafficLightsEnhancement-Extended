@@ -14,12 +14,18 @@ public sealed class TrafficGroupSystemSourceTests
             "TrafficLightsEnhancement", "Systems", "TrafficLightSystems", "Initialisation",
             "PatchedTrafficLightInitializationSystem.cs"));
         string initialize = ExtractMethod(source, "public void Execute");
-        Assert.Matches(@"InitializeTrafficLights\(subLanes, groups, groupCount, flag, flag2, ref trafficLights\);\s*InvalidateLeaderReplay\(entity, unfilteredChunkIndex\);", initialize);
-        string invalidate = ExtractMethod(source, "private void InvalidateLeaderReplay");
-        Assert.Contains("member.m_IsGroupLeader", invalidate);
-        Assert.Contains("m_HistoryLookup.HasBuffer(member.m_GroupEntity)", invalidate);
-        Assert.Contains("m_CommandBuffer.SetBuffer<GreenWaveSignalSample>(sortKey, member.m_GroupEntity)", invalidate);
-        Assert.DoesNotContain("SignalGroupCount", invalidate);
+        Assert.Matches(@"InitializeTrafficLights\(subLanes, groups, groupCount, flag, flag2, ref trafficLights\);\s*MarkLeaderLanesRebuilt\(entity, unfilteredChunkIndex\);", initialize);
+        string mark = ExtractMethod(source, "private void MarkLeaderLanesRebuilt");
+        Assert.Contains("member.m_IsGroupLeader", mark);
+        Assert.Contains("m_HistoryLookup.HasBuffer(member.m_GroupEntity)", mark);
+        Assert.Contains("m_CommandBuffer.AddComponent<GreenWaveLeaderLanesRebuilt>(sortKey, member.m_GroupEntity)", mark);
+
+        string groups = File.ReadAllText(GetTrafficGroupSystemPath());
+        string onUpdate = ExtractMethod(groups, "protected override void OnUpdate");
+        Assert.Contains("RefreshRebuiltLeaderLanes(groupEntity, leaderEntity)", onUpdate);
+        string refresh = ExtractMethod(groups, "private void RefreshRebuiltLeaderLanes");
+        Assert.Matches(@"if \(RefreshLeaderLaneAssignments\(groupEntity, leaderEntity\)\)\s*ClearLeaderSignalHistory\(groupEntity\)", refresh);
+        Assert.DoesNotContain("SignalGroupCount", refresh);
     }
 
     [Fact]

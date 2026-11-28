@@ -140,6 +140,9 @@ treated as save data:
   offset. Group synchronization rebuilds them after loading.
 - The custom green-wave replay delay and `GreenWaveSignalSample` buffer are
   runtime-only. A loaded group collects fresh controller history.
+- `GreenWaveLeaderLaneAssignment` and `GreenWaveLeaderLanesRebuilt` track
+  runtime lane assignments so a road rebuild can invalidate replay when
+  the leader's movements change.
 - `TransitSignalPriorityRequest`, the latched current request state. Includes
   `m_OnDedicatedLane`, which records whether the active bus request was detected
   on a marked (PublicOnly) bus lane. This field is derived fresh each tick from

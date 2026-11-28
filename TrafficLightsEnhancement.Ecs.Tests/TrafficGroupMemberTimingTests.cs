@@ -9,6 +9,23 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 
 public sealed class TrafficGroupMemberTimingTests
 {
+    [Fact]
+    public void Lane_rebuild_comparison_ignores_live_signal_state_and_detects_reassigned_movements()
+    {
+        var lane = new Entity { Index = 1, Version = 1 };
+        var signal = new LaneSignal { m_GroupMask = 1 };
+        var saved = new GreenWaveLeaderLaneAssignment(lane, default, signal, default);
+        signal.m_Signal = LaneSignalType.Go;
+        Assert.True(saved.Matches(new GreenWaveLeaderLaneAssignment(lane, default, signal, default)));
+        Assert.False(saved.Matches(new GreenWaveLeaderLaneAssignment(
+            new Entity { Index = 1, Version = 2 }, default, signal, default)));
+        Assert.False(saved.Matches(new GreenWaveLeaderLaneAssignment(
+            lane, default, signal, new ExtraLaneSignal { m_YieldGroupMask = 1 })));
+
+        signal.m_GroupMask = 2;
+        Assert.False(saved.Matches(new GreenWaveLeaderLaneAssignment(lane, default, signal, default)));
+    }
+
     [Theory]
     [InlineData(0, 1)]
     [InlineData(1, 0)]

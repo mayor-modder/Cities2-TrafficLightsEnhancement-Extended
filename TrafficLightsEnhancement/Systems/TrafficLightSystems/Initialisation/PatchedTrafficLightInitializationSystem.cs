@@ -314,7 +314,7 @@ public partial class PatchedTrafficLightInitializationSystem : Game.GameSystemBa
                 }
 
                 InitializeTrafficLights(subLanes, groups, groupCount, flag, flag2, ref trafficLights);
-                InvalidateLeaderReplay(entity, unfilteredChunkIndex);
+                MarkLeaderLanesRebuilt(entity, unfilteredChunkIndex);
                 nativeArray3[i] = trafficLights;
                 groups.Clear();
                 vehicleLanes.Clear();
@@ -330,14 +330,13 @@ public partial class PatchedTrafficLightInitializationSystem : Game.GameSystemBa
             }
         }
 
-        private void InvalidateLeaderReplay(Entity junction, int sortKey)
+        private void MarkLeaderLanesRebuilt(Entity junction, int sortKey)
         {
             if (m_TrafficGroupMembers.TryGetComponent(junction, out var member)
                 && member.m_IsGroupLeader && m_HistoryLookup.HasBuffer(member.m_GroupEntity))
             {
-                // The rebuilt lanes can change what a phase serves even when its index survives.
-                // Clear at the modification barrier so parallel initializers never write the same group buffer.
-                m_CommandBuffer.SetBuffer<GreenWaveSignalSample>(sortKey, member.m_GroupEntity);
+                // Compare the final assignments after the barrier plays back deferred lane writes.
+                m_CommandBuffer.AddComponent<GreenWaveLeaderLanesRebuilt>(sortKey, member.m_GroupEntity);
             }
         }
 
