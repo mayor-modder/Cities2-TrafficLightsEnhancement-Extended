@@ -936,6 +936,7 @@ public partial class UISystem
         var selectedPattern = (CustomTrafficLights.Patterns)rawPatternValue;
         bool isCustomPhasePattern = (selectedPattern & (CustomTrafficLights.Patterns)0xFFFF) == CustomTrafficLights.Patterns.CustomPhase;
         
+        var previousPattern = m_CustomTrafficLights.GetPatternOnly();
         m_CustomTrafficLights.SetPattern(selectedPattern);
         if (m_CustomTrafficLights.GetPattern() != CustomTrafficLights.Patterns.Vanilla)
         {
@@ -984,6 +985,10 @@ public partial class UISystem
             {
                 var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
                 trafficGroupSystem.PropagatePatternToMembers(member.m_GroupEntity, m_CustomTrafficLights.GetPattern());
+            }
+            if (previousPattern != m_CustomTrafficLights.GetPatternOnly())
+            {
+                RefreshGroupPhaseOffsets(m_SelectedEntity);
             }
         }
         
@@ -2510,7 +2515,7 @@ public partial class UISystem
             }
             CustomPhaseUtils.SwapBit(subLaneGroupMaskBuffer, value.index1, value.index2);
 
-            RecalculateGroupCycleForJunction(m_SelectedEntity);
+            RefreshGroupPhaseOffsets(m_SelectedEntity);
             UpdateActiveEditingCustomPhaseIndex(value.index2);
             m_MainPanelBinding.Update();
             UpdateEdgeInfo(m_SelectedEntity);
@@ -2802,6 +2807,23 @@ public partial class UISystem
         RecalculateGroupCycleForJunction(m_SelectedEntity);
         m_MainPanelBinding.Update();
         UpdateEntity(addUpdated: false);
+    }
+
+    private void RefreshGroupPhaseOffsets(Entity junction)
+    {
+        if (!EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member))
+        {
+            return;
+        }
+        var groups = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
+        if (member.m_IsGroupLeader)
+        {
+            groups.CalculateGreenWaveTiming(member.m_GroupEntity);
+        }
+        else
+        {
+            groups.RefreshFollowerPhaseTiming(junction, member);
+        }
     }
 
     private void RecalculateGroupCycleForJunction(Entity junction, bool phaseCountChanged = false)
@@ -3671,20 +3693,18 @@ public partial class UISystem
     {
         Entity groupEntity = Entity.Null;
         
-        if (m_SelectedEntity != Entity.Null && EntityManager.HasComponent<TrafficGroupMember>(m_SelectedEntity))
+        if (!string.IsNullOrEmpty(input))
         {
-            var member = EntityManager.GetComponentData<TrafficGroupMember>(m_SelectedEntity);
-            groupEntity = member.m_GroupEntity;
-        }
-        
-        if (groupEntity == Entity.Null && !string.IsNullOrEmpty(input))
-        {
-            var definition = new { groupIndex = 0, groupVersion = 0 };
-            var data = JsonConvert.DeserializeAnonymousType(input, definition);
+            var data = JsonConvert.DeserializeAnonymousType(input, new { groupIndex = 0, groupVersion = 0 });
             if (data != null)
             {
                 groupEntity = new Entity { Index = data.groupIndex, Version = data.groupVersion };
             }
+        }
+        if (groupEntity == Entity.Null && HasLiveSelection
+            && EntityManager.TryGetComponent<TrafficGroupMember>(m_SelectedEntity, out var member))
+        {
+            groupEntity = member.m_GroupEntity;
         }
         
         if (groupEntity != Entity.Null)
@@ -3902,6 +3922,7 @@ public partial class UISystem
 		}
         
         var customTrafficLights = EntityManager.GetComponentData<CustomTrafficLights>(junctionEntity);
+        var previousPattern = customTrafficLights.GetPatternOnly();
         customTrafficLights.SetPattern((CustomTrafficLights.Patterns)input.patternValue);
         
         if (customTrafficLights.GetPatternOnly() != CustomTrafficLights.Patterns.Vanilla)
@@ -3962,6 +3983,10 @@ public partial class UISystem
             trafficGroupSystem.EnsureMemberCustomPhaseSetup(member.m_GroupEntity, junctionEntity);
             customTrafficLights =
                 EntityManager.GetComponentData<CustomTrafficLights>(junctionEntity);
+            if (previousPattern != customTrafficLights.GetPatternOnly())
+            {
+                RefreshGroupPhaseOffsets(junctionEntity);
+            }
         }
         if (!EntityManager.HasComponent<Game.Common.Updated>(junctionEntity))
         {

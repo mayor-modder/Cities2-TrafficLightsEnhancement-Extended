@@ -4,6 +4,18 @@ import test from "node:test";
 
 const source = (path) => readFile(new URL(`../${path}`, import.meta.url), "utf8");
 
+test("group settings target the displayed group for each toggle and slider", async () => {
+  const panel = await source("src/mods/components/traffic-groups/main-panel/IndexComponent/index.tsx");
+  assert.match(panel, /groupIndex: displayedGroup\.groupIndex,\s*groupVersion: displayedGroup\.groupVersion/);
+  for (const action of ["Coordinated", "GreenWaveEnabled", "GreenWaveSpeed", "GreenWaveOffset"]) {
+    assert.ok(panel.includes(`callSet${action}(JSON.stringify({ ...groupTarget,`), action);
+  }
+  assert.match(panel, /displayedGroup\.isCurrentJunctionInGroup && <RemoveFromGroupButton/);
+  const bindings = await source("../Systems/UI/UISystem.UIBIndings.cs");
+  const match = bindings.split("void CallMatchPhaseDurationsToLeader")[1].split("protected void")[0];
+  assert.ok(match.indexOf("Index = data.groupIndex") < match.indexOf("groupEntity == Entity.Null && HasLiveSelection"));
+});
+
 test("app reuses the prefixed city configuration binding", async () => {
   const app = await source("src/mods/app.tsx");
   const bindings = await source("src/bindings.ts");

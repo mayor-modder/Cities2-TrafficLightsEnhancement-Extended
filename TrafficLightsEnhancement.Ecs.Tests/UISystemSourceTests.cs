@@ -95,6 +95,7 @@ public sealed class UISystemSourceTests
         int writeIndex = method.IndexOf(write, StringComparison.Ordinal);
         bool changesCount = signature.Contains("CallAddCustomPhase") || signature.Contains("CallRemoveCustomPhase");
         string cycleCall = changesCount ? "RecalculateGroupCycleForJunction(m_SelectedEntity, phaseCountChanged: true)"
+            : signature.Contains("CallSwapCustomPhase") ? "RefreshGroupPhaseOffsets(m_SelectedEntity)"
             : "RecalculateGroupCycleForJunction(m_SelectedEntity)";
         int cycleIndex = method.IndexOf(cycleCall, StringComparison.Ordinal);
         int refreshIndex = method.IndexOf("m_MainPanelBinding", StringComparison.Ordinal);

@@ -10,6 +10,21 @@ public sealed class TrafficGroupMemberTimingTests
         new TrafficGroup { m_CycleTimer = timer, m_CycleLength = length };
 
     [Fact]
+    public void Live_timing_inputs_invalidate_the_offset_after_road_edits_or_pattern_changes()
+    {
+        var group = GroupClock(5, 35);
+        float[] ends = [30, 35];
+        var member = new TrafficGroupMember { m_SignalDelay = 20 };
+        member.RefreshGreenWaveTiming(group, ends, 2, Patterns.Vanilla);
+        Assert.Equal(1, member.m_PhaseOffset);
+        Assert.False(member.NeedsGreenWaveRefresh(2, Patterns.Vanilla));
+        Assert.True(member.NeedsGreenWaveRefresh(3, Patterns.Vanilla));
+        Assert.True(member.NeedsGreenWaveRefresh(2, Patterns.CustomPhase));
+        member.RefreshGreenWaveTiming(group, ends, 2, Patterns.CustomPhase);
+        Assert.Equal(0, member.m_PhaseOffset);
+    }
+
+    [Fact]
     public void Merged_group_clock_wraps_the_follower_timer_at_the_group_length()
     {
         var group = new TrafficGroup { m_CycleLength = 30, m_CycleTimer = 25 };

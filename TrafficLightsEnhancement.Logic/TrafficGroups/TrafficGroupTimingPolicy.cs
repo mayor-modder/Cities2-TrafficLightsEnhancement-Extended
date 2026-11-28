@@ -44,7 +44,9 @@ public static class TrafficGroupTimingPolicy
             return 0;
         }
 
-        return (int)(arrivalTime / cycleLength * phaseCount) % Math.Max(1, phaseCount);
+        float position = WrapCyclePosition(arrivalTime, 0f, cycleLength);
+        int phase = Math.Min((int)(position / cycleLength * phaseCount), phaseCount - 1);
+        return SignedOffset(arrivalTime, phase, phaseCount);
     }
 
     public static int CalculateZeroBasedPhaseOffset(float arrivalTime, float[] leaderPhaseEnds, int memberPhaseCount)
@@ -65,13 +67,14 @@ public static class TrafficGroupTimingPolicy
         {
             if (position < leaderPhaseEnds[i])
             {
-                // Express a backwards arrival as a signed step from the cycle origin.
-                int offset = i % memberPhaseCount;
-                return arrivalTime < 0f && offset != 0 ? offset - memberPhaseCount : offset;
+                return SignedOffset(arrivalTime, i % memberPhaseCount, memberPhaseCount);
             }
         }
         return 0;
     }
+
+    private static int SignedOffset(float arrivalTime, int phase, int phaseCount) =>
+        arrivalTime < 0f && phase != 0 ? phase - phaseCount : phase;
 
     public static int DetermineOneBasedPhaseFromEvenCycle(float cyclePosition, float cycleLength, int signalGroupCount)
     {

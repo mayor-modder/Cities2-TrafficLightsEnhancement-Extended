@@ -20,9 +20,20 @@ public struct TrafficGroupMember : IComponentData, ISerializable
     public float m_MemberCycleTimer;
     public bool m_IsGroupLeader;
 
+    // Runtime inputs to the saved offset. Road initialization can change these between UI edits.
+    private Entity m_TimingLeader;
+    private int m_TimingPhaseCount;
+    private CustomTrafficLights.Patterns m_TimingLeaderPattern;
+
+    public bool NeedsGreenWaveRefresh(int phaseCount, CustomTrafficLights.Patterns leaderPattern) =>
+        m_TimingLeader != m_LeaderEntity || m_TimingPhaseCount != phaseCount || m_TimingLeaderPattern != leaderPattern;
+
     public void RefreshGreenWaveTiming(in TrafficGroup group, float[] leaderPhaseEnds, int phaseCount,
         CustomTrafficLights.Patterns leaderPattern, float mainPhaseStartTime = 0f)
     {
+        m_TimingLeader = m_LeaderEntity;
+        m_TimingPhaseCount = phaseCount;
+        m_TimingLeaderPattern = leaderPattern;
         float cycleLength = leaderPhaseEnds.Length == 0 ? 0f : leaderPhaseEnds[leaderPhaseEnds.Length - 1];
         float arrivalTime = mainPhaseStartTime + m_SignalDelay;
         // Group setup also gives vanilla and predefined leaders a placeholder phase buffer.

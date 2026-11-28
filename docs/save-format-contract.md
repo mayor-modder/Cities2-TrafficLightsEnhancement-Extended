@@ -133,6 +133,9 @@ treated as save data:
 
 - `TrafficGroup.m_LastSyncTime`, `m_CycleTimer`, and all `m_Master*` clock
   fields. They are recomputed by group synchronization at runtime.
+- `TrafficGroupMember.m_TimingLeader`, `m_TimingPhaseCount`, and
+  `m_TimingLeaderPattern` track the inputs used to compute the follower's
+  offset. Group synchronization rebuilds them after loading.
 - `TransitSignalPriorityRequest`, the latched current request state. Includes
   `m_OnDedicatedLane`, which records whether the active bus request was detected
   on a marked (PublicOnly) bus lane. This field is derived fresh each tick from

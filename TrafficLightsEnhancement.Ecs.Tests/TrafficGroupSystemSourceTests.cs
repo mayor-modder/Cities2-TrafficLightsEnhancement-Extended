@@ -8,6 +8,15 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class TrafficGroupSystemSourceTests
 {
     [Fact]
+    public void Green_wave_coordination_observes_live_follower_counts_and_leader_pattern_changes()
+    {
+        string method = ExtractMethod(File.ReadAllText(GetTrafficGroupSystemPath()), "private void ApplyCoordination");
+        Assert.Contains("GetPhaseCount(memberEntity)", method);
+        Assert.Contains("GetJunctionPattern(leaderEntity)", method);
+        Assert.Contains("NeedsGreenWaveRefresh", method);
+    }
+
+    [Fact]
     public void Predefined_follower_count_comes_from_live_signal_groups()
     {
         string method = ExtractMethod(File.ReadAllText(GetTrafficGroupSystemPath()), "private int GetPhaseCount");

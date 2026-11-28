@@ -82,7 +82,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 				group.m_CycleTimer = 0f;
 			}
 			UpdateMasterClock(groupEntity, ref group);
-			ApplyCoordination(groupEntity, group);
+			ApplyCoordination(groupEntity, group, leaderEntity);
 			EntityManager.SetComponentData(groupEntity, group);
 		}
 		
@@ -1047,7 +1047,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		}
 	}
 
-	private void ApplyCoordination(Entity groupEntity, TrafficGroup group)
+	private void ApplyCoordination(Entity groupEntity, TrafficGroup group, Entity leaderEntity)
 	{
 		if (group.m_CycleLength <= 0 || group.m_MasterSignalGroupCount == 0)
 		{
@@ -1057,12 +1057,14 @@ public partial class TrafficGroupSystem : GameSystemBase
 		// TMPE-style lockstep: when green wave is off, the job-level
 		// SyncSignalGroupWithLeader handles sync directly by copying
 		// master state to followers. No main-thread nudging needed.
-		if (!group.m_GreenWaveEnabled)
+		if (!group.m_GreenWaveEnabled || leaderEntity == Entity.Null)
 		{
 			return;
 		}
 
 		// Green wave mode: update member cycle timers for offset-based staggering
+		var leaderPattern = GetJunctionPattern(leaderEntity);
+		float[] leaderPhaseEnds = null;
 		var members = GetGroupMembers(groupEntity);
 		
 		foreach (var memberEntity in members)
@@ -1078,6 +1080,20 @@ public partial class TrafficGroupSystem : GameSystemBase
 				continue;
 			}
 
+			int phaseCount = GetPhaseCount(memberEntity);
+			if (memberData.NeedsGreenWaveRefresh(phaseCount, leaderPattern))
+			{
+				if (leaderPhaseEnds == null)
+				{
+					TryGetLeaderPhaseEnds(leaderEntity, out leaderPhaseEnds);
+				}
+				if (leaderPhaseEnds.Length > 0)
+				{
+					memberData.RefreshGreenWaveTiming(group, leaderPhaseEnds, phaseCount, leaderPattern);
+					EntityManager.SetComponentData(memberEntity, memberData);
+					continue;
+				}
+			}
 			if (memberData.m_SignalDelay == 0)
 			{
 				continue;

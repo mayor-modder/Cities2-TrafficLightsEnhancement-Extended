@@ -44,8 +44,10 @@ public class TrafficGroupTimingPolicyTests
     [InlineData(59.9f, 60f, 4, 3)]
     [InlineData(75f, 60f, 4, 1)]
     [InlineData(-30f, 60f, 4, -2)]
+    [InlineData(-11f, 20f, 2, 0)]
+    [InlineData(-1f, 20f, 2, -1)]
     [InlineData(10f, 0f, 4, 0)]
-    public void Phase_offset_is_zero_based_and_preserves_csharp_remainder_semantics(float arrivalTime, float cycleLength, int phaseCount, int expected)
+    public void Even_phase_offset_uses_the_wrapped_arrival_and_preserves_its_direction(float arrivalTime, float cycleLength, int phaseCount, int expected)
     {
         Assert.Equal(expected, TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(arrivalTime, cycleLength, phaseCount));
     }

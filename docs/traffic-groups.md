@@ -181,7 +181,9 @@ delay as the offset, or a distance-based estimate when that delay is zero.
 
 Adding a follower initializes its timing from its distance to the leader.
 Reordering the leader's phases refreshes follower offsets using the new phase
-order and their existing signal delays. Changing the cycle length wraps the
+order and their existing signal delays, preserving the group's clock length.
+Changing a leader's pattern or rebuilding a follower's live signal groups also
+refreshes the offset. Changing the cycle length wraps the
 group clock into the new cycle before refreshing follower positions.
 
 `CalculateEnhancedGreenWaveTiming(...)` is the custom-phase-aware path:
