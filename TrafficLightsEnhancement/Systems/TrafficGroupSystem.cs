@@ -1203,8 +1203,12 @@ public partial class TrafficGroupSystem : GameSystemBase
 		group.m_CycleLength = leaderCycleLength;
 		EntityManager.SetComponentData(groupEntity, group);
 
+		if (!group.m_GreenWaveEnabled)
+		{
+			return;
+		}
 
-		var members = GetGroupMembers(groupEntity);
+		using var members = GetGroupMembers(groupEntity);
 		foreach (var memberEntity in members)
 		{
 			if (memberEntity == leaderEntity)
@@ -1212,14 +1216,10 @@ public partial class TrafficGroupSystem : GameSystemBase
 				continue;
 			}
 
-			float memberCycleLength = CalculateCycleLengthFromJunction(memberEntity);
-			if (memberCycleLength > 0)
-			{
-				float cycleDifference = math.abs(leaderCycleLength - memberCycleLength);
-				
-			}
+			var member = EntityManager.GetComponentData<TrafficGroupMember>(memberEntity);
+			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderCycleLength, GetPhaseCount(memberEntity));
+			EntityManager.SetComponentData(memberEntity, member);
 		}
-		members.Dispose();
 	}
 	
 	public Dictionary<Entity, (float cycleLength, bool isCompatible)> GetGroupCycleLengthInfo(Entity groupEntity)
@@ -1312,16 +1312,10 @@ public partial class TrafficGroupSystem : GameSystemBase
 			
 			int signalDelay = (int)math.round(travelTimeSeconds + group.m_GreenWaveOffset);
 			
-			float arrivalTime = mainPhaseStartTime + signalDelay;
-			int phaseOffset = TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(arrivalTime, leaderCycleLength, GetPhaseCount(memberEntity));
-
-			float memberCyclePos = TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, signalDelay, leaderCycleLength);
-
 			var memberData = EntityManager.GetComponentData<TrafficGroupMember>(memberEntity);
 			memberData.m_DistanceToLeader = distance;
-			memberData.m_PhaseOffset = phaseOffset;
 			memberData.m_SignalDelay = signalDelay;
-			memberData.m_MemberCycleTimer = memberCyclePos;
+			memberData.RefreshGreenWaveTiming(group.m_CycleTimer, leaderCycleLength, GetPhaseCount(memberEntity), mainPhaseStartTime);
 			EntityManager.SetComponentData(memberEntity, memberData);
 
 		}

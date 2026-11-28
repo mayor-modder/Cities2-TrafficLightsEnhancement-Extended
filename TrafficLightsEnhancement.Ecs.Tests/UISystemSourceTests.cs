@@ -10,6 +10,14 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class UISystemSourceTests
 {
     [Fact]
+    public void Rebuilding_map_icons_excludes_junctions_marked_for_deletion()
+    {
+        string overlay = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.Overlay.cs"));
+        string redraw = ExtractMethod(overlay, "public void RedrawIcon");
+        Assert.Matches(@"(?s)GetEntityQuery\([^;]*ComponentType\.Exclude<Deleted>\(\)", redraw);
+    }
+
+    [Fact]
     public void Deleted_selection_is_discarded_before_saving_or_refreshing_custom_phases()
     {
         string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));

@@ -1,5 +1,6 @@
 using C2VM.TrafficLightsEnhancement.Systems.Serialization;
 using Colossal.Serialization.Entities;
+using TrafficLightsEnhancement.Logic.TrafficGroups;
 using Unity.Entities;
 
 namespace C2VM.TrafficLightsEnhancement.Components;
@@ -18,6 +19,12 @@ public struct TrafficGroupMember : IComponentData, ISerializable
     public int m_SignalDelay;
     public float m_MemberCycleTimer;
     public bool m_IsGroupLeader;
+
+    public void RefreshGreenWaveTiming(float cycleTimer, float cycleLength, int phaseCount, float mainPhaseStartTime = 0f)
+    {
+        m_PhaseOffset = TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(mainPhaseStartTime + m_SignalDelay, cycleLength, phaseCount);
+        m_MemberCycleTimer = TrafficGroupTimingPolicy.WrapCyclePosition(cycleTimer, m_SignalDelay, cycleLength);
+    }
 
     public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
     {

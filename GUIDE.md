@@ -122,7 +122,7 @@ Timing templates are starting points for phase settings. They apply the same tim
 
 User presets save and reapply timing settings. Like built-in templates, they change timing and demand controls, not the lane or crossing movements assigned to each phase.
 
-Applying a template or preset to a traffic group leader also updates the group cycle length to the sum of the leader's maximum phase durations.
+Applying a template or preset to a traffic group leader updates the group cycle length to the sum of the leader's maximum phase durations. With green wave enabled, each follower keeps its signal delay and gets a phase offset based on the new cycle length.
 
 ### Demand, skipping, and edge cases
 
