@@ -2433,6 +2433,7 @@ public partial class UISystem
                 customPhaseDataBuffer = EntityManager.AddBuffer<CustomPhaseData>(m_SelectedEntity);
             }
             customPhaseDataBuffer.Add(new CustomPhaseData());
+            RecalculateGroupCycleForJunction(m_SelectedEntity);
             UpdateActiveEditingCustomPhaseIndex(customPhaseDataBuffer.Length - 1);
             m_MainPanelBinding.Update();
             UpdateEdgeInfo(m_SelectedEntity);
@@ -2469,6 +2470,7 @@ public partial class UISystem
                 CustomPhaseUtils.SwapBit(edgeGroupMaskBuffer, i, i + 1);
             }
 
+            RecalculateGroupCycleForJunction(m_SelectedEntity);
             if (m_ActiveEditingCustomPhaseIndexBinding.Value >= customPhaseDataBuffer.Length)
             {
                 UpdateActiveEditingCustomPhaseIndex(customPhaseDataBuffer.Length - 1);
@@ -2508,6 +2510,7 @@ public partial class UISystem
             }
             CustomPhaseUtils.SwapBit(subLaneGroupMaskBuffer, value.index1, value.index2);
 
+            RecalculateGroupCycleForJunction(m_SelectedEntity);
             UpdateActiveEditingCustomPhaseIndex(value.index2);
             m_MainPanelBinding.Update();
             UpdateEdgeInfo(m_SelectedEntity);
@@ -3172,7 +3175,7 @@ public partial class UISystem
         if (groupEntity != Entity.Null && EntityManager.HasComponent<TrafficGroup>(groupEntity))
         {
             var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
-            group.m_CycleLength = (float)data.value;
+            group.SetCycleLength((float)data.value);
             EntityManager.SetComponentData(groupEntity, group);
             m_MainPanelBinding.Update();
         }

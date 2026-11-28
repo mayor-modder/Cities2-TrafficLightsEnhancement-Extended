@@ -171,16 +171,15 @@ the physical movement, then wrap zero-based offsets before converting them to
 signal groups. Current phase is required, while next phase is optional: zero
 remains zero to mean that no next phase is pending.
 
-`CalculateGreenWaveTiming(...)` is the simple distance-based path:
+`CalculateGreenWaveTiming(...)` refreshes each follower from its stored signal
+delay and the leader's phase boundaries. With no usable custom schedule, it
+uses the stored delay as the offset, or a distance-based estimate when that
+delay is zero.
 
-- skips invalid groups, disabled green wave, and missing leaders
-- sets the leader member's cycle timer to `0`
-- measures each member's distance from the leader node
-- uses explicit `TrafficGroupMember.m_SignalDelay` when present
-- otherwise rounds `distance / group.m_GreenWaveSpeed + group.m_GreenWaveOffset`
-  into a delay/offset
-- stores distance, phase offset, and wrapped member cycle position on the
-  member component
+Adding a follower initializes its timing from its distance to the leader.
+Reordering the leader's phases refreshes follower offsets using the new phase
+order and their existing signal delays. Changing the cycle length wraps the
+group clock into the new cycle before refreshing follower positions.
 
 `CalculateEnhancedGreenWaveTiming(...)` is the custom-phase-aware path:
 

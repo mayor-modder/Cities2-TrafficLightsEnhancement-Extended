@@ -85,7 +85,10 @@ public sealed class UISystemSourceTests
     [Theory]
     [InlineData("protected void CallApplyPhaseTemplate", "PhaseTemplates.ApplyTemplate(")]
     [InlineData("protected void CallApplyUserPreset", "phaseBuffer[i] = phase;")]
-    public void Both_timing_preset_paths_refresh_the_group_cycle_after_applying_durations(string signature, string write)
+    [InlineData("protected void CallSwapCustomPhase", "CustomPhaseUtils.SwapBit(subLaneGroupMaskBuffer, value.index1, value.index2)")]
+    [InlineData("protected void CallRemoveCustomPhase", "customPhaseDataBuffer.RemoveAt(value.index)")]
+    [InlineData("protected void CallAddCustomPhase", "customPhaseDataBuffer.Add(new CustomPhaseData())")]
+    public void Changing_phase_boundaries_refreshes_the_group_cycle_before_the_panel(string signature, string write)
     {
         string source = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
         string method = ExtractMethod(source, signature);
