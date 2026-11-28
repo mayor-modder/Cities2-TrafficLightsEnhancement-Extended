@@ -2554,19 +2554,28 @@ public partial class UISystem
         }
 
         EdgeGroupMask[] groupMaskArray = JsonConvert.DeserializeObject<EdgeGroupMask[]>(input);
+        UpdateEdgeGroupMasks(m_SelectedEntity, groupMaskArray);
+        UpdateEdgeInfo(m_SelectedEntity);
+        UpdateEntity();
+    }
+
+    private void UpdateEdgeGroupMasks(Entity junction, EdgeGroupMask[] groupMaskArray)
+    {
         DynamicBuffer<EdgeGroupMask> groupMaskBuffer;
-        if (EntityManager.HasBuffer<EdgeGroupMask>(m_SelectedEntity))
+        if (EntityManager.HasBuffer<EdgeGroupMask>(junction))
         {
-            groupMaskBuffer = EntityManager.GetBuffer<EdgeGroupMask>(m_SelectedEntity, false);
+            groupMaskBuffer = EntityManager.GetBuffer<EdgeGroupMask>(junction, false);
         }
         else
         {
-            groupMaskBuffer = EntityManager.AddBuffer<EdgeGroupMask>(m_SelectedEntity);
+            groupMaskBuffer = EntityManager.AddBuffer<EdgeGroupMask>(junction);
         }
 
+        bool movementsChanged = false;
         foreach (var newValue in groupMaskArray)
         {
             int index = CustomPhaseUtils.TryGet(groupMaskBuffer, newValue, out EdgeGroupMask oldValue);
+            movementsChanged |= !oldValue.HasSameMovements(newValue);
             if (index >= 0)
             {
                 groupMaskBuffer[index] = new EdgeGroupMask(oldValue, newValue);
@@ -2577,8 +2586,7 @@ public partial class UISystem
             }
         }
 
-        UpdateEdgeInfo(m_SelectedEntity);
-        UpdateEntity();
+        ClearHistoryIfLeaderMovementsChanged(junction, movementsChanged);
     }
 
     protected void CallUpdateSubLaneGroupMask(string input)
@@ -2599,9 +2607,11 @@ public partial class UISystem
             groupMaskBuffer = EntityManager.AddBuffer<SubLaneGroupMask>(m_SelectedEntity);
         }
 
+        bool movementsChanged = false;
         foreach (var newValue in groupMaskArray)
         {
             int index = CustomPhaseUtils.TryGet(groupMaskBuffer, newValue, out SubLaneGroupMask oldValue);
+            movementsChanged |= !oldValue.HasSameMovements(newValue);
             if (index >= 0)
             {
                 groupMaskBuffer[index] = new SubLaneGroupMask(oldValue, newValue);
@@ -2612,6 +2622,7 @@ public partial class UISystem
             }
         }
 
+        ClearHistoryIfLeaderMovementsChanged(m_SelectedEntity, movementsChanged);
         UpdateEdgeInfo(m_SelectedEntity);
         UpdateEntity();
     }
@@ -2807,6 +2818,15 @@ public partial class UISystem
         RecalculateGroupCycleForJunction(m_SelectedEntity);
         m_MainPanelBinding.Update();
         UpdateEntity(addUpdated: false);
+    }
+
+    private void ClearHistoryIfLeaderMovementsChanged(Entity junction, bool movementsChanged)
+    {
+        if (movementsChanged && EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member)
+            && member.m_IsGroupLeader && member.m_GroupEntity != Entity.Null)
+        {
+            World.GetOrCreateSystemManaged<TrafficGroupSystem>().ClearLeaderSignalHistory(member.m_GroupEntity);
+        }
     }
 
     private void RefreshGroupPhaseOffsets(Entity junction)
@@ -3854,29 +3874,7 @@ public partial class UISystem
             return;
         }
 
-        DynamicBuffer<EdgeGroupMask> groupMaskBuffer;
-        if (EntityManager.HasBuffer<EdgeGroupMask>(junctionEntity))
-        {
-            groupMaskBuffer = EntityManager.GetBuffer<EdgeGroupMask>(junctionEntity, false);
-        }
-        else
-        {
-            groupMaskBuffer = EntityManager.AddBuffer<EdgeGroupMask>(junctionEntity);
-        }
-
-        foreach (var newValue in parsed.edgeGroupMasks)
-        {
-            int index = CustomPhaseUtils.TryGet(groupMaskBuffer, newValue, out EdgeGroupMask oldValue);
-            if (index >= 0)
-            {
-                groupMaskBuffer[index] = new EdgeGroupMask(oldValue, newValue);
-            }
-            else
-            {
-                groupMaskBuffer.Add(new EdgeGroupMask(oldValue, newValue));
-            }
-        }
-
+        UpdateEdgeGroupMasks(junctionEntity, parsed.edgeGroupMasks);
         UpdateEdgeInfo(junctionEntity);
         EntityManager.AddComponentData(junctionEntity, default(Game.Common.Updated));
         RedrawGizmo();

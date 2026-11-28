@@ -27,6 +27,33 @@ public struct TrafficGroupMember : IComponentData, ISerializable
     private CustomTrafficLights.Patterns m_TimingLeaderPattern;
     public int GreenWaveHistoryDelay { get; private set; }
 
+    // Shared by normal load validation and legacy migration. Signal delays can be negative.
+    public bool NormalizeLoadedValues()
+    {
+        bool changed = false;
+        if (m_PhaseOffset < -300 || m_PhaseOffset > 300)
+        {
+            m_PhaseOffset = 0;
+            changed = true;
+        }
+        if (m_GroupIndex < 0)
+        {
+            m_GroupIndex = 0;
+            changed = true;
+        }
+        if (m_DistanceToGroupCenter < 0)
+        {
+            m_DistanceToGroupCenter = 0;
+            changed = true;
+        }
+        if (m_DistanceToLeader < 0)
+        {
+            m_DistanceToLeader = 0;
+            changed = true;
+        }
+        return changed;
+    }
+
     public void ClearGreenWaveTimingInputs()
     {
         m_TimingLeader = Entity.Null;

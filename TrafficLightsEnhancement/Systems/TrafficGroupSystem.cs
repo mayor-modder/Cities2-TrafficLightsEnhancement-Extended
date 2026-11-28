@@ -1370,7 +1370,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		CalculateGreenWaveTiming(groupEntity);
 	}
 
-	private void ClearLeaderSignalHistory(Entity groupEntity)
+	internal void ClearLeaderSignalHistory(Entity groupEntity)
 	{
 		if (EntityManager.TryGetBuffer<GreenWaveSignalSample>(groupEntity, false, out var history))
 			history.Clear();

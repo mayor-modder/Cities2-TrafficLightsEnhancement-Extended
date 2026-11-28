@@ -446,43 +446,7 @@ namespace C2VM.TrafficLightsEnhancement.Systems.Serialization
                 foreach (var entity in entities)
                 {
                     var member = EntityManager.GetComponentData<TrafficGroupMember>(entity);
-                    bool needsUpdate = false;
-                    
-                    
-                    if (member.m_PhaseOffset < -300 || member.m_PhaseOffset > 300)
-                    {
-                        member.m_PhaseOffset = 0;
-                        needsUpdate = true;
-                    }
-                    
-                    
-                    if (member.m_SignalDelay < 0)
-                    {
-                        member.m_SignalDelay = 0;
-                        needsUpdate = true;
-                    }
-                    
-                    
-                    if (member.m_GroupIndex < 0)
-                    {
-                        member.m_GroupIndex = 0;
-                        needsUpdate = true;
-                    }
-                    
-                    
-                    if (member.m_DistanceToGroupCenter < 0)
-                    {
-                        member.m_DistanceToGroupCenter = 0;
-                        needsUpdate = true;
-                    }
-                    
-                    if (member.m_DistanceToLeader < 0)
-                    {
-                        member.m_DistanceToLeader = 0;
-                        needsUpdate = true;
-                    }
-                    
-                    if (needsUpdate)
+                    if (member.NormalizeLoadedValues())
                     {
                         EntityManager.SetComponentData(entity, member);
                         migratedCount++;

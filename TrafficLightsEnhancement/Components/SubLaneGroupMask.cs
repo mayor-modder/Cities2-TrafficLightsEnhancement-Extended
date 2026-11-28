@@ -17,6 +17,10 @@ public struct SubLaneGroupMask : IBufferElementData, ISerializable, IJsonWritabl
   public GroupMask.Turn m_Track;
   public GroupMask.Signal m_Pedestrian;
 
+  public bool HasSameMovements(in SubLaneGroupMask other) =>
+    m_Car.HasSameMovements(other.m_Car) && m_Track.HasSameMovements(other.m_Track)
+    && m_Pedestrian.HasSameMovements(other.m_Pedestrian);
+
   public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
   {
     writer.Write((ushort)TLEDataVersion.V1);

@@ -169,7 +169,7 @@ public sealed class TrafficGroupSystemSourceTests
     }
 
     [Fact]
-    public void Traffic_group_member_validation_accepts_signed_phase_offsets()
+    public void Traffic_group_member_validation_preserves_signed_timing_on_both_load_paths()
     {
         string migrationJobsSource = File.ReadAllText(GetRepositorySourcePath(
             "TrafficLightsEnhancement",
@@ -182,10 +182,11 @@ public sealed class TrafficGroupSystemSourceTests
             "Serialization",
             "TLEDataMigrationSystem.cs"));
 
-        Assert.DoesNotContain("member.m_PhaseOffset < 0", migrationJobsSource);
-        Assert.DoesNotContain("member.m_PhaseOffset < 0", migrationSystemSource);
-        Assert.Contains("member.m_PhaseOffset < -300 || member.m_PhaseOffset > 300", migrationJobsSource);
-        Assert.Contains("member.m_PhaseOffset < -300 || member.m_PhaseOffset > 300", migrationSystemSource);
+        foreach (string source in new[] { migrationJobsSource, migrationSystemSource })
+        {
+            Assert.DoesNotContain("member.m_SignalDelay < 0", source);
+            Assert.Contains("member.NormalizeLoadedValues()", source);
+        }
     }
 
     [Fact]

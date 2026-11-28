@@ -27,6 +27,11 @@ public struct EdgeGroupMask : IBufferElementData, ISerializable, IJsonWritable
     public short m_OpenDelay;
     public short m_CloseDelay;
 
+    public bool HasSameMovements(in EdgeGroupMask other) =>
+        m_Options == other.m_Options && m_Car.HasSameMovements(other.m_Car)
+        && m_PublicCar.HasSameMovements(other.m_PublicCar) && m_Track.HasSameMovements(other.m_Track)
+        && m_Pedestrian.HasSameMovements(other.m_Pedestrian) && m_Bicycle.HasSameMovements(other.m_Bicycle);
+
     public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
     {
         writer.Write((ushort)TLEDataVersion.V2);

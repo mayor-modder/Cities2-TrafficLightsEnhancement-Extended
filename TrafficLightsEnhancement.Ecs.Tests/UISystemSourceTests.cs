@@ -10,6 +10,20 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class UISystemSourceTests
 {
     [Fact]
+    public void Both_mask_editors_invalidate_history_for_changed_leader_movements()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        Assert.Contains("UpdateEdgeGroupMasks(m_SelectedEntity,", ExtractMethod(ui, "protected void CallUpdateEdgeGroupMask("));
+        Assert.Contains("UpdateEdgeGroupMasks(junctionEntity,", ExtractMethod(ui, "protected void CallUpdateEdgeGroupMaskForJunction"));
+        Assert.Contains("ClearHistoryIfLeaderMovementsChanged(junction,", ExtractMethod(ui, "private void UpdateEdgeGroupMasks"));
+        Assert.Contains("ClearHistoryIfLeaderMovementsChanged(m_SelectedEntity,", ExtractMethod(ui, "protected void CallUpdateSubLaneGroupMask"));
+        string clear = ExtractMethod(ui, "private void ClearHistoryIfLeaderMovementsChanged");
+        Assert.Contains("movementsChanged &&", clear);
+        Assert.Contains("member.m_IsGroupLeader", clear);
+        Assert.Contains("ClearLeaderSignalHistory(member.m_GroupEntity)", clear);
+    }
+
+    [Fact]
     public void Traffic_groups_panel_counts_only_its_live_member_rows()
     {
         string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
