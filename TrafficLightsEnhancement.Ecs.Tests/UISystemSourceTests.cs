@@ -10,6 +10,18 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class UISystemSourceTests
 {
     [Fact]
+    public void Traffic_groups_panel_counts_only_its_live_member_rows()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        string panel = ExtractMethod(ui, "protected string GetMainPanel");
+        Assert.Contains("trafficGroupSystem.GetLiveGroupMembers(groupEntity)", panel);
+        Assert.Contains("memberCount = sortedMembersList.Count", panel);
+        string groups = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "TrafficGroupSystem.cs"));
+        Assert.Matches(@"m_LiveMemberQuery = GetEntityQuery\(\s*ComponentType.ReadOnly<TrafficGroupMember>\(\),\s*ComponentType.Exclude<Deleted>\(\)", groups);
+        Assert.Contains("GetGroupMembers(groupEntity, m_LiveMemberQuery)", groups);
+    }
+
+    [Fact]
     public void Rebuilding_map_icons_excludes_junctions_marked_for_deletion()
     {
         string overlay = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.Overlay.cs"));

@@ -163,8 +163,10 @@ Verified from code and tests: green-wave cycle wrapping and phase-offset math
 are centralized in `TrafficGroupTimingPolicy`. That helper intentionally keeps
 traffic-group phase numbers one-based when talking to `TrafficLights`, while
 enhanced green-wave offsets remain zero-based because they are later added to a
-zero-based phase index. Negative enhanced offsets preserve C# remainder
-semantics from the inherited inline implementation. Runtime paths translate
+zero-based phase index. Enhanced timing wraps the arrival into the leader's
+cycle and finds its phase using cumulative maximum durations. An arrival
+exactly at a phase end belongs to the next phase. Negative arrivals use the
+equivalent signed offset in the follower's phase range. Runtime paths translate
 the physical movement, then wrap zero-based offsets before converting them to
 signal groups. Current phase is required, while next phase is optional: zero
 remains zero to mean that no next phase is pending.

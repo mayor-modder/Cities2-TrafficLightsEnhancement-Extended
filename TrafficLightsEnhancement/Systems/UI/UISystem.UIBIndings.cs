@@ -701,7 +701,6 @@ public partial class UISystem
                 {
                     var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
                     string groupName = trafficGroupSystem.GetGroupName(groupEntity);
-                    int memberCount = trafficGroupSystem.GetGroupMemberCount(groupEntity);
                     
                     Entity leaderEntity = Entity.Null;
                     float distanceToLeader = 0f;
@@ -720,7 +719,7 @@ public partial class UISystem
                     
                     var membersList = new ArrayList();
                     var leaderMembersList = new ArrayList();
-                    var groupMembers = trafficGroupSystem.GetGroupMembers(groupEntity);
+                    var groupMembers = trafficGroupSystem.GetLiveGroupMembers(groupEntity);
                     foreach (var memberEntity in groupMembers)
                     {
                         if (EntityManager.HasComponent<TrafficGroupMember>(memberEntity))
@@ -828,7 +827,7 @@ public partial class UISystem
                         groupIndex = groupEntity.Index,
                         groupVersion = groupEntity.Version,
                         name = groupName,
-                        memberCount = memberCount,
+                        memberCount = sortedMembersList.Count,
                         isCoordinated = group.m_IsCoordinated,
                         isCurrentJunctionInGroup = groupEntity == currentJunctionGroup,
                         greenWaveEnabled = group.m_GreenWaveEnabled,
@@ -3188,7 +3187,7 @@ public partial class UISystem
         if (groupEntity != Entity.Null)
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
-            var members = trafficGroupSystem.GetGroupMembers(groupEntity);
+            var members = trafficGroupSystem.GetLiveGroupMembers(groupEntity);
             
             var memberList = new ArrayList();
             foreach (var memberEntity in members)
@@ -3296,7 +3295,7 @@ public partial class UISystem
         if (targetGroup != Entity.Null)
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
-            var members = trafficGroupSystem.GetGroupMembers(targetGroup);
+            var members = trafficGroupSystem.GetLiveGroupMembers(targetGroup);
             Entity firstMember = Entity.Null;
             
             foreach (var memberEntity in members)
@@ -3340,16 +3339,14 @@ public partial class UISystem
     protected string GetAddMemberState()
     {
         string groupName = "";
-        int memberCount = 0;
         var membersList = new ArrayList();
         
         if (m_IsAddingMember && !m_TargetGroupForMember.Equals(Entity.Null))
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
             groupName = trafficGroupSystem.GetGroupName(m_TargetGroupForMember);
-            memberCount = trafficGroupSystem.GetGroupMemberCount(m_TargetGroupForMember);
             
-            var members = trafficGroupSystem.GetGroupMembers(m_TargetGroupForMember);
+            var members = trafficGroupSystem.GetLiveGroupMembers(m_TargetGroupForMember);
             foreach (var memberEntity in members)
             {
                 bool isLeader = false;
@@ -3373,7 +3370,7 @@ public partial class UISystem
             targetGroupIndex = m_TargetGroupForMember.Index,
             targetGroupVersion = m_TargetGroupForMember.Version,
             targetGroupName = groupName,
-            memberCount = memberCount,
+            memberCount = membersList.Count,
             members = membersList
         };
         
@@ -3408,16 +3405,14 @@ public partial class UISystem
     protected string GetSelectMemberState()
     {
         string groupName = "";
-        int memberCount = 0;
         var membersList = new ArrayList();
         
         if (m_IsSelectingGroupMember && !m_TargetGroupForSelection.Equals(Entity.Null))
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
             groupName = trafficGroupSystem.GetGroupName(m_TargetGroupForSelection);
-            memberCount = trafficGroupSystem.GetGroupMemberCount(m_TargetGroupForSelection);
             
-            var members = trafficGroupSystem.GetGroupMembers(m_TargetGroupForSelection);
+            var members = trafficGroupSystem.GetLiveGroupMembers(m_TargetGroupForSelection);
             foreach (var memberEntity in members)
             {
                 bool isLeader = false;
@@ -3441,7 +3436,7 @@ public partial class UISystem
             targetGroupIndex = m_TargetGroupForSelection.Index,
             targetGroupVersion = m_TargetGroupForSelection.Version,
             targetGroupName = groupName,
-            memberCount = memberCount,
+            memberCount = membersList.Count,
             members = membersList
         };
         

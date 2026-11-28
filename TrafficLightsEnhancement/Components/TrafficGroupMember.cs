@@ -20,9 +20,10 @@ public struct TrafficGroupMember : IComponentData, ISerializable
     public float m_MemberCycleTimer;
     public bool m_IsGroupLeader;
 
-    public void RefreshGreenWaveTiming(float cycleTimer, float cycleLength, int phaseCount, float mainPhaseStartTime = 0f)
+    public void RefreshGreenWaveTiming(float cycleTimer, float[] leaderPhaseEnds, int phaseCount, float mainPhaseStartTime = 0f)
     {
-        m_PhaseOffset = TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(mainPhaseStartTime + m_SignalDelay, cycleLength, phaseCount);
+        float cycleLength = leaderPhaseEnds.Length == 0 ? 0f : leaderPhaseEnds[leaderPhaseEnds.Length - 1];
+        m_PhaseOffset = TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(mainPhaseStartTime + m_SignalDelay, leaderPhaseEnds, phaseCount);
         m_MemberCycleTimer = TrafficGroupTimingPolicy.WrapCyclePosition(cycleTimer, m_SignalDelay, cycleLength);
     }
 

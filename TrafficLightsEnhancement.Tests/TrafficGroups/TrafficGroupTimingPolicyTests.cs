@@ -51,6 +51,21 @@ public class TrafficGroupTimingPolicyTests
     }
 
     [Theory]
+    [InlineData(29, 2, 0)]
+    [InlineData(30, 2, 1)]
+    [InlineData(35, 2, 0)]
+    [InlineData(65, 2, 1)]
+    [InlineData(-1, 2, -1)]
+    [InlineData(-6, 2, 0)]
+    [InlineData(-35, 2, 0)]
+    [InlineData(-1, 3, -2)]
+    [InlineData(30, 1, 0)]
+    public void Configured_phase_windows_wrap_arrivals_at_the_actual_boundaries(int arrival, int memberPhases, int expected)
+    {
+        Assert.Equal(expected, TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(arrival, [30, 35], memberPhases));
+    }
+
+    [Theory]
     [InlineData(0f, 60f, 4, 1)]
     [InlineData(14.9f, 60f, 4, 1)]
     [InlineData(15f, 60f, 4, 2)]

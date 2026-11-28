@@ -24,6 +24,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 
 	private EntityQuery m_GroupQuery;
 	private EntityQuery m_MemberQuery;
+	private EntityQuery m_LiveMemberQuery;
 	private EntityQuery m_LockstepDiagnosticQuery;
 	private SimulationSystem m_SimulationSystem;
 	private readonly Dictionary<Entity, string> m_LastMovementMappingFailureReports = new();
@@ -39,6 +40,9 @@ public partial class TrafficGroupSystem : GameSystemBase
 		m_MemberQuery = GetEntityQuery(
 			ComponentType.ReadOnly<TrafficGroupMember>()
 		);
+		m_LiveMemberQuery = GetEntityQuery(
+			ComponentType.ReadOnly<TrafficGroupMember>(),
+			ComponentType.Exclude<Deleted>());
 
 		m_LockstepDiagnosticQuery = GetEntityQuery(
 			ComponentType.ReadOnly<TrafficGroupLockstepDebugState>()
@@ -577,6 +581,12 @@ public partial class TrafficGroupSystem : GameSystemBase
 	}
 
 	public NativeList<Entity> GetGroupMembers(Entity groupEntity)
+		=> GetGroupMembers(groupEntity, m_MemberQuery);
+
+	internal NativeList<Entity> GetLiveGroupMembers(Entity groupEntity)
+		=> GetGroupMembers(groupEntity, m_LiveMemberQuery);
+
+	private static NativeList<Entity> GetGroupMembers(Entity groupEntity, EntityQuery query)
 	{
 		var members = new NativeList<Entity>(8, Allocator.Temp);
 
@@ -585,8 +595,8 @@ public partial class TrafficGroupSystem : GameSystemBase
 			return members;
 		}
 
-		var entities = m_MemberQuery.ToEntityArray(Allocator.Temp);
-		var memberComponents = m_MemberQuery.ToComponentDataArray<TrafficGroupMember>(Allocator.Temp);
+		var entities = query.ToEntityArray(Allocator.Temp);
+		var memberComponents = query.ToComponentDataArray<TrafficGroupMember>(Allocator.Temp);
 
 		for (int i = 0; i < entities.Length; i++)
 		{
@@ -1180,6 +1190,24 @@ public partial class TrafficGroupSystem : GameSystemBase
 	}
 
 	
+	private bool TryGetLeaderPhaseEnds(Entity leader, out float[] phaseEnds)
+	{
+		phaseEnds = System.Array.Empty<float>();
+		if (!EntityManager.TryGetBuffer<CustomPhaseData>(leader, true, out var phases) || phases.Length == 0)
+		{
+			return false;
+		}
+
+		phaseEnds = new float[phases.Length];
+		float elapsed = 0f;
+		for (int i = 0; i < phases.Length; i++)
+		{
+			elapsed += phases[i].m_MaximumDuration;
+			phaseEnds[i] = elapsed;
+		}
+		return elapsed > 0f;
+	}
+
 	public void RecalculateGroupCycleLength(Entity groupEntity)
 	{
 		if (groupEntity == Entity.Null || !EntityManager.HasComponent<TrafficGroup>(groupEntity))
@@ -1193,14 +1221,13 @@ public partial class TrafficGroupSystem : GameSystemBase
 			return;
 		}
 
-		float leaderCycleLength = CalculateCycleLengthFromJunction(leaderEntity);
-		if (leaderCycleLength <= 0)
+		if (!TryGetLeaderPhaseEnds(leaderEntity, out var leaderPhaseEnds))
 		{
 			return;
 		}
 
 		var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
-		group.m_CycleLength = leaderCycleLength;
+		group.m_CycleLength = leaderPhaseEnds[leaderPhaseEnds.Length - 1];
 		EntityManager.SetComponentData(groupEntity, group);
 
 		if (!group.m_GreenWaveEnabled)
@@ -1217,7 +1244,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			}
 
 			var member = EntityManager.GetComponentData<TrafficGroupMember>(memberEntity);
-			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderCycleLength, GetPhaseCount(memberEntity));
+			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity));
 			EntityManager.SetComponentData(memberEntity, member);
 		}
 	}
@@ -1267,22 +1294,13 @@ public partial class TrafficGroupSystem : GameSystemBase
 		var leaderNode = EntityManager.GetComponentData<Node>(leaderEntity);
 		float3 leaderPosition = leaderNode.m_Position;
 
-		float leaderCycleLength = CalculateCycleLengthFromJunction(leaderEntity);
-		if (leaderCycleLength <= 0)
+		if (!TryGetLeaderPhaseEnds(leaderEntity, out var leaderPhaseEnds))
 		{
 			CalculateGreenWaveTiming(groupEntity);
 			return;
 		}
 
-		float mainPhaseStartTime = 0f;
-		if (EntityManager.HasBuffer<CustomPhaseData>(leaderEntity))
-		{
-			EntityManager.TryGetBuffer<CustomPhaseData>(leaderEntity, false, out var leaderPhases);
-			for (int i = 0; i < math.min(mainPhaseIndex, leaderPhases.Length); i++)
-			{
-				mainPhaseStartTime += leaderPhases[i].m_MaximumDuration;
-			}
-		}
+		float mainPhaseStartTime = mainPhaseIndex <= 0 ? 0f : leaderPhaseEnds[math.min(mainPhaseIndex, leaderPhaseEnds.Length) - 1];
 
 		var members = GetGroupMembers(groupEntity);
 
@@ -1315,7 +1333,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			var memberData = EntityManager.GetComponentData<TrafficGroupMember>(memberEntity);
 			memberData.m_DistanceToLeader = distance;
 			memberData.m_SignalDelay = signalDelay;
-			memberData.RefreshGreenWaveTiming(group.m_CycleTimer, leaderCycleLength, GetPhaseCount(memberEntity), mainPhaseStartTime);
+			memberData.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), mainPhaseStartTime);
 			EntityManager.SetComponentData(memberEntity, memberData);
 
 		}
