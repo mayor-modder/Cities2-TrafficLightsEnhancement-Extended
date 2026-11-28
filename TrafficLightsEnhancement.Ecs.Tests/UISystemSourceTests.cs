@@ -7,6 +7,40 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class UISystemSourceTests
 {
     [Fact]
+    public void Deleted_selection_is_discarded_before_saving_or_refreshing_custom_phases()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));
+        string bindings = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        string updates = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "Update", "ModificationUpdateSystem.cs"));
+
+        Assert.Contains("EntityManager.Exists(m_SelectedEntity)", ui);
+        Assert.Contains("!EntityManager.HasComponent<Deleted>(m_SelectedEntity)", ui);
+        Assert.Contains("if (HasLiveSelection)", ExtractMethod(ui, "public void UpdateEntity"));
+        Assert.Matches(@"!m_UISystem\.HasLiveSelection\)\s*\{\s*m_UISystem\.ChangeSelectedEntity\(Entity\.Null\);\s*return;", updates);
+        string panel = ExtractMethod(bindings, "protected string GetMainPanel");
+        Assert.Contains("HasLiveSelection ? m_SelectedEntity : Entity.Null", panel);
+        Assert.Matches(@"selectedEntity == Entity.Null && panelState is MainPanelState.Main or MainPanelState.CustomPhase\)\s*\{\s*panelState = MainPanelState.Empty;", panel);
+        Assert.Contains("else if (panelState == MainPanelState.CustomPhase)", panel);
+        Assert.Contains("state = panelState,", panel);
+    }
+
+    [Theory]
+    [InlineData("protected void CallApplyPhaseTemplate", "PhaseTemplates.ApplyTemplate(")]
+    [InlineData("protected void CallApplyUserPreset", "phaseBuffer[i] = phase;")]
+    public void Both_timing_preset_paths_refresh_the_group_cycle_after_applying_durations(string signature, string write)
+    {
+        string source = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        string method = ExtractMethod(source, signature);
+        int writeIndex = method.IndexOf(write, StringComparison.Ordinal);
+        int cycleIndex = method.IndexOf("RecalculateGroupCycleForJunction(m_SelectedEntity)", StringComparison.Ordinal);
+        int refreshIndex = method.IndexOf("m_MainPanelBinding", StringComparison.Ordinal);
+        Assert.True(writeIndex >= 0 && writeIndex < cycleIndex && cycleIndex < refreshIndex);
+        string refresh = ExtractMethod(source, "private void RecalculateGroupCycleForJunction");
+        Assert.Contains("TryGetComponent<TrafficGroupMember>(junction", refresh);
+        Assert.Contains("RecalculateGroupCycleLength(member.m_GroupEntity)", refresh);
+    }
+
+    [Fact]
     public void ChangeSelectedEntity_assigns_entity_and_custom_lights_before_updating_bindings()
     {
         string source = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));

@@ -37,6 +37,9 @@ public partial class UISystem: ExtendedUISystemBase
     public MainPanelState m_MainPanelState { get; private set; }
     
     public Entity m_SelectedEntity { get; private set; }
+    internal bool HasLiveSelection => m_SelectedEntity != Entity.Null
+        && EntityManager.Exists(m_SelectedEntity)
+        && !EntityManager.HasComponent<Deleted>(m_SelectedEntity);
 
     private bool m_IsAddingMember = false;
     private Entity m_TargetGroupForMember = Entity.Null;
@@ -299,7 +302,7 @@ public partial class UISystem: ExtendedUISystemBase
 
     public void UpdateEntity(bool keepTimer = true, bool addUpdated = true)
     {
-        if (m_SelectedEntity != Entity.Null)
+        if (HasLiveSelection)
         {
             if (!EntityManager.HasComponent<CustomTrafficLights>(m_SelectedEntity))
             {
