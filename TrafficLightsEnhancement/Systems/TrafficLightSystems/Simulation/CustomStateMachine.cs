@@ -1030,12 +1030,67 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
             }
 
             int edgeDelay = stagger ? GetSignalDelayForJunction(job, currentEntity, (byte)mappedPhase) : 0;
+            ApplyMappedSignalState(ref trafficLights, ref customTrafficLights, masterState, (byte)mappedPhase, (byte)mappedNext, edgeDelay,
+                group.m_GreenWaveEnabled
+                && job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderLights)
+                && leaderLights.GetPatternOnly() == CustomTrafficLights.Patterns.CustomPhase);
+        }
+
+        public static void ApplyMappedSignalState(ref TrafficLights trafficLights, ref CustomTrafficLights customTrafficLights,
+            TrafficGroupMasterSignalState masterState, byte mappedPhase, byte mappedNext, int edgeDelay, bool customLeader)
+        {
+            if (customLeader && !CanFollowCustomTransition(trafficLights, masterState.State, mappedPhase, mappedNext))
+            {
+                // Clear every outgoing lane before acquiring a different point on the leader's timeline.
+                if (trafficLights.m_State == TrafficLightState.Ending && trafficLights.m_NextSignalGroup == 0)
+                {
+                    trafficLights.m_State = TrafficLightState.Changing;
+                }
+                else if ((trafficLights.m_State == TrafficLightState.Changing && trafficLights.m_NextSignalGroup == 0)
+                    || trafficLights.m_State == TrafficLightState.None)
+                {
+                    if (masterState.State == TrafficLightState.Ongoing || masterState.State == TrafficLightState.Beginning)
+                    {
+                        trafficLights.m_State = TrafficLightState.Beginning;
+                        trafficLights.m_NextSignalGroup = masterState.State == TrafficLightState.Beginning ? mappedNext : mappedPhase;
+                    }
+                    else
+                    {
+                        trafficLights.m_State = TrafficLightState.Changing;
+                        trafficLights.m_NextSignalGroup = 0;
+                    }
+                }
+                else
+                {
+                    trafficLights.m_State = TrafficLightState.Ending;
+                    trafficLights.m_NextSignalGroup = 0;
+                }
+                trafficLights.m_Timer = 0;
+                customTrafficLights.m_Timer = 0;
+                return;
+            }
             trafficLights.m_State = masterState.State;
-            trafficLights.m_CurrentSignalGroup = (byte)mappedPhase;
-            trafficLights.m_NextSignalGroup = (byte)mappedNext;
+            trafficLights.m_CurrentSignalGroup = mappedPhase;
+            trafficLights.m_NextSignalGroup = mappedNext;
             trafficLights.m_Timer = (byte)math.clamp(masterState.Timer - edgeDelay, 0, 255);
             customTrafficLights.m_Timer = edgeDelay == 0 ? masterState.CustomTimer
                 : (uint)math.max(0, (int)masterState.CustomTimer - edgeDelay);
+        }
+
+        private static bool CanFollowCustomTransition(TrafficLights lights, TrafficLightState state, byte current, byte next)
+        {
+            bool sameCurrent = lights.m_CurrentSignalGroup == current;
+            bool sameNext = lights.m_NextSignalGroup == next;
+            if (lights.m_State == state && sameCurrent && sameNext)
+                return true;
+            return state switch
+            {
+                TrafficLightState.Ending => lights.m_State == TrafficLightState.Ongoing && sameCurrent,
+                TrafficLightState.Changing => lights.m_State == TrafficLightState.Ending && sameCurrent && sameNext,
+                TrafficLightState.Beginning => (lights.m_State == TrafficLightState.Changing || lights.m_State == TrafficLightState.Beginning) && sameNext,
+                TrafficLightState.Ongoing => lights.m_State == TrafficLightState.Beginning && lights.m_NextSignalGroup == current,
+                _ => false
+            };
         }
 
         public static void SyncSignalGroupWithLeader(

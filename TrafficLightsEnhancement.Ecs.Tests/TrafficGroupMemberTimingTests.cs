@@ -12,6 +12,46 @@ public sealed class TrafficGroupMemberTimingTests
     private static TrafficGroup GroupClock(float timer, float length) =>
         new TrafficGroup { m_CycleTimer = timer, m_CycleLength = length };
 
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public void Switching_replay_timelines_clears_the_old_green_before_opening_the_new_one(byte oldPhase, byte newPhase)
+    {
+        var lights = new TrafficLights { m_State = TrafficLightState.Ongoing, m_CurrentSignalGroup = oldPhase };
+        var custom = new CustomTrafficLights();
+        var target = new TrafficGroupMasterSignalState(TrafficLightState.Ongoing, newPhase, 0, 3, 12, 2);
+        foreach (var state in new[] { TrafficLightState.Ending, TrafficLightState.Changing, TrafficLightState.Beginning, TrafficLightState.Ongoing })
+        {
+            CustomStateMachine.ApplyMappedSignalState(ref lights, ref custom, target, newPhase, 0, 0, customLeader: true);
+            Assert.Equal(state, lights.m_State);
+            if (state == TrafficLightState.Ending || state == TrafficLightState.Changing)
+            {
+                Assert.Equal(oldPhase, lights.m_CurrentSignalGroup);
+                Assert.Equal(0, lights.m_NextSignalGroup);
+            }
+        }
+        Assert.Equal(newPhase, lights.m_CurrentSignalGroup);
+        Assert.Equal(12u, custom.m_Timer);
+    }
+
+    [Fact]
+    public void Continuous_custom_replay_copies_the_leaders_clearance_sequence_without_extra_ticks()
+    {
+        var lights = new TrafficLights { m_State = TrafficLightState.Ongoing, m_CurrentSignalGroup = 2 };
+        var custom = new CustomTrafficLights();
+        foreach (var state in new[] { TrafficLightState.Ending, TrafficLightState.Changing, TrafficLightState.Beginning, TrafficLightState.Ongoing })
+        {
+            byte current = state == TrafficLightState.Ongoing ? (byte)1 : (byte)2;
+            byte next = state == TrafficLightState.Ongoing ? (byte)0 : (byte)1;
+            var target = new TrafficGroupMasterSignalState(state, current, next, 3, 8, 2);
+            CustomStateMachine.ApplyMappedSignalState(ref lights, ref custom, target, current, next, 0, customLeader: true);
+            Assert.Equal(state, lights.m_State);
+            Assert.Equal(current, lights.m_CurrentSignalGroup);
+            Assert.Equal(next, lights.m_NextSignalGroup);
+            Assert.Equal(8u, custom.m_Timer);
+        }
+    }
+
     [Fact]
     public void Custom_green_wave_delays_the_leaders_actual_phase_and_clearance_state()
     {

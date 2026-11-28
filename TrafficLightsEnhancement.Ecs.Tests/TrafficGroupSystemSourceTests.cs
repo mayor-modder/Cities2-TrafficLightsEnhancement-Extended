@@ -563,11 +563,13 @@ public sealed class TrafficGroupSystemSourceTests
         Assert.Contains(
             "TryMapLeaderToMember",
             syncSource);
+        string apply = ExtractMethod(source, "public static void ApplyMappedSignalState");
+        Assert.Contains("ApplyMappedSignalState(ref trafficLights", syncSource);
         Assert.Matches(
             new Regex(
                 @"m_CurrentSignalGroup\s*=.*?mappedPhase.*?m_NextSignalGroup\s*=.*?mappedNext",
                 RegexOptions.Singleline),
-            syncSource);
+            apply);
         Assert.Contains("masterState.NextSignalGroup != 0", syncSource);
         Assert.DoesNotContain("UpdateGroupedBaseFollowerIndependently", execute);
         Assert.DoesNotContain("MapRequiredOneBasedPhase", syncSource);

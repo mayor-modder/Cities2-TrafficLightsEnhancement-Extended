@@ -158,6 +158,8 @@ follower replays the sample from its travel delay in controller ticks, mapping
 both movements to its own junction. The delay wraps across the configured
 cycle. While history fills after loading or editing the leader, or when the
 required sample is unavailable, the follower uses its calculated phase offset.
+When a new delay or the first available sample calls for an incompatible green,
+the follower clears its current movement before joining the new sequence.
 Vanilla and predefined leaders use the offset calculation throughout.
 
 ## Green-Wave Timing
