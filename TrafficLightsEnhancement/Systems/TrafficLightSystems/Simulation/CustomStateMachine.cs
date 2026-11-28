@@ -1076,7 +1076,8 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
         {
             bool sameCurrent = lights.m_CurrentSignalGroup == current;
             bool sameNext = lights.m_NextSignalGroup == next;
-            if (lights.m_State == state && sameCurrent && sameNext)
+            // The pending movement does not serve any lanes until green ends.
+            if (lights.m_State == state && sameCurrent && (state == TrafficLightState.Ongoing || sameNext))
                 return true;
             return state switch
             {

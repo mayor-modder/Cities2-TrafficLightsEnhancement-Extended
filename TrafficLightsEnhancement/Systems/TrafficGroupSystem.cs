@@ -1201,7 +1201,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		return false;
 	}
 
-	public void RecalculateGroupCycleLength(Entity groupEntity)
+	public void RecalculateGroupCycleLength(Entity groupEntity, bool leaderMovementsChanged = false)
 	{
 		if (groupEntity == Entity.Null || !EntityManager.HasComponent<TrafficGroup>(groupEntity))
 		{
@@ -1214,7 +1214,8 @@ public partial class TrafficGroupSystem : GameSystemBase
 			return;
 		}
 
-		ClearLeaderSignalHistory(groupEntity);
+		if (leaderMovementsChanged)
+			ClearLeaderSignalHistory(groupEntity);
 		if (!TryGetLeaderPhaseEnds(leaderEntity, out var leaderPhaseEnds))
 		{
 			CalculateGreenWaveTiming(groupEntity);
@@ -1683,7 +1684,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 
 		members.Dispose();
 
-		RecalculateGroupCycleLength(groupEntity);
+		RecalculateGroupCycleLength(groupEntity, leaderMovementsChanged: true);
 
 		var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
 		if (group.m_GreenWaveEnabled)
@@ -2161,7 +2162,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 
 		if (member.m_IsGroupLeader)
 		{
-			RecalculateGroupCycleLength(groupEntity);
+			RecalculateGroupCycleLength(groupEntity, leaderMovementsChanged: true);
 			
 			var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
 			if (group.m_GreenWaveEnabled)

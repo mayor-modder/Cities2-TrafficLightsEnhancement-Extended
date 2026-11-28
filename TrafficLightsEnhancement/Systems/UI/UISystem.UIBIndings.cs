@@ -2836,7 +2836,7 @@ public partial class UISystem
         var groups = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
         if (member.m_IsGroupLeader)
         {
-            groups.RecalculateGroupCycleLength(member.m_GroupEntity);
+            groups.RecalculateGroupCycleLength(member.m_GroupEntity, leaderMovementsChanged: phaseCountChanged);
         }
         else if (phaseCountChanged)
         {

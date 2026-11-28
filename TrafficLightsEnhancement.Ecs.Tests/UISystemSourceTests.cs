@@ -104,7 +104,7 @@ public sealed class UISystemSourceTests
         Assert.Contains("TryGetComponent<TrafficGroupMember>(junction", refresh);
         Assert.Contains("if (member.m_IsGroupLeader)", refresh);
         Assert.Contains("RefreshFollowerPhaseTiming(junction", refresh);
-        Assert.Contains("RecalculateGroupCycleLength(member.m_GroupEntity)", refresh);
+        Assert.Contains("RecalculateGroupCycleLength(member.m_GroupEntity, leaderMovementsChanged: phaseCountChanged)", refresh);
     }
 
     [Fact]

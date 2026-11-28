@@ -8,6 +8,18 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class TrafficGroupSystemSourceTests
 {
     [Fact]
+    public void Matching_only_follower_durations_keeps_the_leaders_replay_window()
+    {
+        string source = File.ReadAllText(GetTrafficGroupSystemPath());
+        string match = ExtractMethod(source, "public void MatchPhaseDurationsToLeader");
+        Assert.Contains("RecalculateGroupCycleLength(groupEntity);", match);
+        Assert.DoesNotContain("ClearLeaderSignalHistory", match);
+        string recalculate = ExtractMethod(source, "public void RecalculateGroupCycleLength");
+        Assert.Contains("bool leaderMovementsChanged = false", recalculate);
+        Assert.Matches(@"if \(leaderMovementsChanged\)\s*ClearLeaderSignalHistory\(groupEntity\)", recalculate);
+    }
+
+    [Fact]
     public void Custom_green_waves_replay_the_delayed_controller_snapshot_in_both_sync_paths()
     {
         string simulation = File.ReadAllText(GetCustomStateMachinePath());

@@ -9,6 +9,22 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 
 public sealed class TrafficGroupMemberTimingTests
 {
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 0)]
+    [InlineData(0, 2)]
+    public void Changing_only_the_pending_group_during_green_preserves_the_active_movement(byte previousNext, byte next)
+    {
+        var lights = new TrafficLights { m_State = TrafficLightState.Ongoing, m_CurrentSignalGroup = 1, m_NextSignalGroup = previousNext };
+        var custom = new CustomTrafficLights();
+        var master = new TrafficGroupMasterSignalState(TrafficLightState.Ongoing, 1, next, 2, 8, 2);
+        CustomStateMachine.ApplyMappedSignalState(ref lights, ref custom, master, 1, next, 0, customLeader: true);
+        Assert.Equal(TrafficLightState.Ongoing, lights.m_State);
+        Assert.Equal(1, lights.m_CurrentSignalGroup);
+        Assert.Equal(next, lights.m_NextSignalGroup);
+        Assert.Equal(8u, custom.m_Timer);
+    }
+
     [Fact]
     public void Advance_period_follows_recurring_movements_after_an_optional_movement_loses_demand()
     {
