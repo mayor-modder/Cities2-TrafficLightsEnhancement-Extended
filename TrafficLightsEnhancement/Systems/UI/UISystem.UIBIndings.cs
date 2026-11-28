@@ -509,11 +509,7 @@ public partial class UISystem
 
         // A binding refresh can precede the modification update that clears a demolished junction.
         var selectedEntity = HasLiveSelection ? m_SelectedEntity : Entity.Null;
-        var panelState = m_MainPanelState;
-        if (selectedEntity == Entity.Null && panelState is MainPanelState.Main or MainPanelState.CustomPhase)
-        {
-            panelState = MainPanelState.Empty;
-        }
+        var panelState = ResolvePanelState(m_MainPanelState, selectedEntity != Entity.Null);
 
         if (panelState == MainPanelState.Main)
         {
@@ -2809,6 +2805,7 @@ public partial class UISystem
     private void RecalculateGroupCycleForJunction(Entity junction)
     {
         if (EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member)
+            && member.m_IsGroupLeader
             && member.m_GroupEntity != Entity.Null)
         {
             World.GetOrCreateSystemManaged<TrafficGroupSystem>()

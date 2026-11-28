@@ -1,5 +1,8 @@
 using System;
 using System.IO;
+using System.Reflection;
+using JunctionUI = C2VM.TrafficLightsEnhancement.Systems.UI.UISystem;
+using PanelState = C2VM.TrafficLightsEnhancement.Systems.UI.UISystem.MainPanelState;
 using Xunit;
 
 namespace TrafficLightsEnhancement.Ecs.Tests;
@@ -19,9 +22,34 @@ public sealed class UISystemSourceTests
         Assert.Matches(@"!m_UISystem\.HasLiveSelection\)\s*\{\s*m_UISystem\.ChangeSelectedEntity\(Entity\.Null\);\s*return;", updates);
         string panel = ExtractMethod(bindings, "protected string GetMainPanel");
         Assert.Contains("HasLiveSelection ? m_SelectedEntity : Entity.Null", panel);
-        Assert.Matches(@"selectedEntity == Entity.Null && panelState is MainPanelState.Main or MainPanelState.CustomPhase\)\s*\{\s*panelState = MainPanelState.Empty;", panel);
+        Assert.Contains("ResolvePanelState(m_MainPanelState, selectedEntity != Entity.Null)", panel);
         Assert.Contains("else if (panelState == MainPanelState.CustomPhase)", panel);
         Assert.Contains("state = panelState,", panel);
+    }
+
+    [Theory]
+    [InlineData(PanelState.Main, false, PanelState.Empty)]
+    [InlineData(PanelState.CustomPhase, false, PanelState.Empty)]
+    [InlineData(PanelState.Main, true, PanelState.Main)]
+    [InlineData(PanelState.CustomPhase, true, PanelState.CustomPhase)]
+    [InlineData(PanelState.Empty, false, PanelState.Empty)]
+    [InlineData(PanelState.Hidden, false, PanelState.Hidden)]
+    [InlineData(PanelState.TrafficGroups, false, PanelState.TrafficGroups)]
+    public void Panel_requests_respect_selection_lifetime(PanelState requested, bool live, PanelState expected)
+    {
+        var resolve = typeof(JunctionUI).GetMethod("ResolvePanelState", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(resolve);
+        Assert.Equal(expected, (PanelState)resolve.Invoke(null, new object[] { requested, live }));
+    }
+
+    [Fact]
+    public void Queued_panel_transition_resolves_actual_state_before_publishing_or_enabling_the_tool()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));
+        string transition = ExtractMethod(ui, "public void SetMainPanelState");
+        int resolve = transition.IndexOf("m_MainPanelState = ResolvePanelState(state, HasLiveSelection)", StringComparison.Ordinal);
+        Assert.InRange(resolve, 0, transition.IndexOf("m_MainPanelBinding.Update()", StringComparison.Ordinal) - 1);
+        Assert.Matches(@"else if \(m_MainPanelState == MainPanelState.Empty\)\s*\{\s*m_ToolSystem.Enable\(\)", transition);
     }
 
     [Theory]
@@ -37,6 +65,7 @@ public sealed class UISystemSourceTests
         Assert.True(writeIndex >= 0 && writeIndex < cycleIndex && cycleIndex < refreshIndex);
         string refresh = ExtractMethod(source, "private void RecalculateGroupCycleForJunction");
         Assert.Contains("TryGetComponent<TrafficGroupMember>(junction", refresh);
+        Assert.Matches(@"&& member\.m_IsGroupLeader\s*&& member\.m_GroupEntity != Entity\.Null\)", refresh);
         Assert.Contains("RecalculateGroupCycleLength(member.m_GroupEntity)", refresh);
     }
 

@@ -189,6 +189,15 @@ public partial class UISystem: ExtendedUISystemBase
             && Mod.m_Setting.m_ShowTransitSignalPriorityDiagnostics;
     }
 
+    private static MainPanelState ResolvePanelState(MainPanelState state, bool hasLiveSelection)
+    {
+        if (!hasLiveSelection && state is MainPanelState.Main or MainPanelState.CustomPhase)
+        {
+            return MainPanelState.Empty;
+        }
+        return state;
+    }
+
     public void SetMainPanelState(MainPanelState state)
     {
         
@@ -198,7 +207,7 @@ public partial class UISystem: ExtendedUISystemBase
         }
         
         UpdateEntity();
-        m_MainPanelState = state;
+        m_MainPanelState = ResolvePanelState(state, HasLiveSelection);
         m_MainPanelBinding.Update();
         RedrawIcon();
         UpdateManualSignalGroup(0);
