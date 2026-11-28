@@ -16,6 +16,7 @@ public sealed class TrafficGroupSystemSourceTests
         Assert.Contains("GreenWaveSignalSample.Record", publish);
         string sync = ExtractMethod(simulation, "public static void SyncSignalGroupWithLeader");
         Assert.Contains("GreenWaveSignalSample.TryRead", sync);
+        Assert.DoesNotContain("group.m_GreenWaveEnabled\n                && job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup", sync.Replace("\r", ""));
         Assert.Contains("group.m_MasterCustomTimer, group.m_MasterSignalGroupCount", simulation);
     }
 
@@ -133,13 +134,10 @@ public sealed class TrafficGroupSystemSourceTests
             "group.m_CycleTimer, memberData.m_SignalDelay, group.m_CycleLength",
             forceSyncSource);
         Assert.Contains(
-            "if (phaseCount <= 0)",
+            "TryMapLeaderPhase(memberEntity, bestPhase + 1, out int mappedPhase, offset)",
             applyBestPhaseSource);
         Assert.Contains(
-            "TryMapLeaderPhase(memberEntity, bestPhase + 1, out int mappedPhase)",
-            applyBestPhaseSource);
-        Assert.Contains(
-            "(mappedPhase - 1) + memberData.m_PhaseOffset",
+            "trafficLights.m_NextSignalGroup = (byte)mappedPhase",
             applyBestPhaseSource);
     }
 

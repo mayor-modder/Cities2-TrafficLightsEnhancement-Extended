@@ -1086,7 +1086,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			}
 
 			int phaseCount = GetPhaseCount(memberEntity);
-			if (memberData.NeedsGreenWaveRefresh(phaseCount, leaderPattern))
+			if (memberData.NeedsGreenWaveRefresh(phaseCount, leaderPattern, group.m_MasterSignalGroupCount))
 			{
 				if (leaderPhaseEnds == null)
 				{
@@ -1102,7 +1102,8 @@ public partial class TrafficGroupSystem : GameSystemBase
 			{
 				continue;
 			}
-			longestDelay = math.max(longestDelay, memberData.GreenWaveHistoryDelay);
+			if (GreenWaveSignalSample.CanRetainDelay(memberData.GreenWaveHistoryDelay))
+				longestDelay = math.max(longestDelay, memberData.GreenWaveHistoryDelay);
 
 			float memberCyclePos = TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, memberData.m_SignalDelay, group.m_CycleLength);
 
@@ -1115,8 +1116,9 @@ public partial class TrafficGroupSystem : GameSystemBase
 		{
 			if (!EntityManager.TryGetBuffer<GreenWaveSignalSample>(groupEntity, false, out var history))
 				history = EntityManager.AddBuffer<GreenWaveSignalSample>(groupEntity);
-			if (history.Length < longestDelay + 2)
-				GreenWaveSignalSample.Grow(history, math.ceilpow2(longestDelay + 2));
+			int length = GreenWaveSignalSample.NextLength(history, longestDelay, m_SimulationSystem.frameIndex);
+			if (length > history.Length)
+				GreenWaveSignalSample.Grow(history, length);
 		}
 		else if (EntityManager.HasBuffer<GreenWaveSignalSample>(groupEntity))
 		{
@@ -1127,13 +1129,13 @@ public partial class TrafficGroupSystem : GameSystemBase
 	private bool TryMapLeaderPhase(
 		Entity memberEntity,
 		int leaderPhase,
-		out int memberPhase)
+		out int memberPhase, int offset = 0)
 	{
 		if (EntityManager.TryGetComponent(
 			    memberEntity,
 			    out TrafficGroupPhaseMapping phaseMapping)
 		    && phaseMapping.m_Map.IsComplete
-		    && phaseMapping.m_Map.TryMapLeaderToMember(leaderPhase, out memberPhase))
+		    && phaseMapping.m_Map.TryMapLeaderToMember(leaderPhase, offset, out memberPhase))
 		{
 			return true;
 		}
@@ -1518,8 +1520,10 @@ public partial class TrafficGroupSystem : GameSystemBase
 			int adjustedPhase;
 			if (group.m_GreenWaveEnabled && memberData.m_SignalDelay != 0 && group.m_CycleLength > 0)
 			{
-				adjustedPhase = DeterminePhaseFromCyclePosition(
-					memberEntity, memberData.m_MemberCycleTimer, group.m_CycleLength);
+				int leaderPhase = DeterminePhaseFromCyclePosition(
+					leaderEntity, memberData.m_MemberCycleTimer, group.m_CycleLength);
+				if (!TryMapLeaderPhase(memberEntity, leaderPhase, out adjustedPhase))
+					continue;
 				trafficLights.m_CurrentSignalGroup = (byte)adjustedPhase;
 				trafficLights.m_State = group.m_MasterState;
 				int adjustedTimer = group.m_MasterTimer - memberData.m_SignalDelay;
@@ -2109,21 +2113,13 @@ public partial class TrafficGroupSystem : GameSystemBase
 				var memberData = EntityManager.GetComponentData<TrafficGroupMember>(memberEntity);
 				var trafficLights = EntityManager.GetComponentData<TrafficLights>(memberEntity);
 
-				int phaseCount = GetPhaseCount(memberEntity);
-				if (phaseCount <= 0)
+				int offset = group.m_GreenWaveEnabled ? memberData.m_PhaseOffset : 0;
+				if (!TryMapLeaderPhase(memberEntity, bestPhase + 1, out int mappedPhase, offset))
 				{
 					continue;
 				}
 
-				if (!TryMapLeaderPhase(memberEntity, bestPhase + 1, out int mappedPhase))
-				{
-					continue;
-				}
-
-				int adjustedPhase = TrafficGroupTimingPolicy.WrapZeroBasedPhase(
-					(mappedPhase - 1) + memberData.m_PhaseOffset,
-					phaseCount);
-				trafficLights.m_NextSignalGroup = (byte)(adjustedPhase + 1);
+				trafficLights.m_NextSignalGroup = (byte)mappedPhase;
 				EntityManager.SetComponentData(memberEntity, trafficLights);
 			}
 

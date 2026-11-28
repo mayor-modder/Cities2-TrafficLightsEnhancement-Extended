@@ -155,8 +155,9 @@ state and timers.
 For a custom-phase green wave, the controller records the leader's current
 phase, pending phase, transition state and timers at each signal update. A
 follower replays the sample from its travel delay in controller ticks, mapping
-both movements to its own junction. The delay wraps across the configured
-cycle. While history fills after loading or editing the leader, or when the
+both movements to its own junction. A positive delay includes every elapsed
+controller tick, including clearance. A negative advance uses the equivalent
+look-back in the configured cycle. While history fills after loading or editing the leader, or when the
 required sample is unavailable, the follower uses its calculated phase offset.
 When a new delay or the first available sample calls for an incompatible green,
 the follower clears its current movement before joining the new sequence.
@@ -171,15 +172,15 @@ enhanced green-wave offsets remain zero-based because they are later added to a
 zero-based phase index. With a custom-phase leader, timing wraps the arrival into the leader's
 cycle and finds its phase using cumulative maximum durations. An arrival
 exactly at a phase end belongs to the next phase. Negative arrivals use the
-equivalent signed offset in the follower's phase range. Runtime paths translate
-the physical movement, then wrap zero-based offsets before converting them to
-signal groups. Current phase is required, while next phase is optional: zero
+equivalent signed offset. Runtime paths apply the offset within the leader's
+sequence and translate that movement through the follower's physical map.
+Follower-only movements stay outside the coordinated sequence. Current phase is required, while next phase is optional: zero
 remains zero to mean that no next phase is pending.
 
 `CalculateGreenWaveTiming(...)` refreshes each follower from its stored signal
 delay. For vanilla and predefined leaders, a placeholder phase buffer supplies
-the cycle length. Timing divides that cycle evenly across each follower's phase
-count. Vanilla and predefined followers use their live signal-group count.
+the cycle length. Timing divides that cycle evenly across the phases shared by
+the leader and follower. Vanilla and predefined followers use their live signal-group count.
 Changing a custom follower's phase count recalculates its offset from its stored
 delay. When the buffer supplies no usable cycle length, timing uses the stored
 delay as the offset, or a distance-based estimate when that delay is zero.

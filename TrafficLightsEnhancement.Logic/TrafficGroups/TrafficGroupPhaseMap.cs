@@ -291,6 +291,17 @@ public readonly struct TrafficGroupPhaseMap
         return memberPhase >= 1 && memberPhase <= _memberPhaseCount;
     }
 
+    public bool TryMapLeaderToMember(int leaderPhase, int offset, out int memberPhase)
+    {
+        if (!_isComplete || leaderPhase < 1 || leaderPhase > _leaderPhaseCount)
+        {
+            memberPhase = 0;
+            return false;
+        }
+        int shifted = TrafficGroupTimingPolicy.WrapZeroBasedPhase(leaderPhase - 1 + offset % _leaderPhaseCount, _leaderPhaseCount);
+        return TryMapLeaderToMember(shifted + 1, out memberPhase);
+    }
+
     public bool TryMapMemberToLeader(int memberPhase, out int leaderPhase)
     {
         if (!_isComplete

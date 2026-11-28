@@ -1015,25 +1015,19 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
                 replay = true;
             }
 
-            if (!phaseMapping.m_Map.TryMapLeaderToMember(masterState.CurrentSignalGroup, out int mappedPhase))
+            int phaseOffset = stagger && !replay ? member.m_PhaseOffset : 0;
+            if (!phaseMapping.m_Map.TryMapLeaderToMember(masterState.CurrentSignalGroup, phaseOffset, out int mappedPhase))
                 return;
             int mappedNext = 0;
-            if (masterState.NextSignalGroup != 0 && !phaseMapping.m_Map.TryMapLeaderToMember(masterState.NextSignalGroup, out mappedNext))
+            if (masterState.NextSignalGroup != 0 && !phaseMapping.m_Map.TryMapLeaderToMember(masterState.NextSignalGroup, phaseOffset, out mappedNext))
                 return;
-
-            if (stagger && !replay)
-            {
-                int count = trafficLights.m_SignalGroupCount;
-                mappedPhase = TrafficGroupTimingPolicy.WrapZeroBasedPhase(mappedPhase - 1 + member.m_PhaseOffset, count) + 1;
-                if (mappedNext != 0)
-                    mappedNext = TrafficGroupTimingPolicy.WrapZeroBasedPhase(mappedNext - 1 + member.m_PhaseOffset, count) + 1;
-            }
 
             int edgeDelay = stagger ? GetSignalDelayForJunction(job, currentEntity, (byte)mappedPhase) : 0;
             ApplyMappedSignalState(ref trafficLights, ref customTrafficLights, masterState, (byte)mappedPhase, (byte)mappedNext, edgeDelay,
-                group.m_GreenWaveEnabled
-                && job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderLights)
-                && leaderLights.GetPatternOnly() == CustomTrafficLights.Patterns.CustomPhase);
+                job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderLights)
+                && leaderLights.GetPatternOnly() == CustomTrafficLights.Patterns.CustomPhase
+                && job.m_ExtraTypeHandle.m_TrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderSignals)
+                && (leaderSignals.m_Flags & TrafficLightFlags.MoveableBridge) == 0);
         }
 
         public static void ApplyMappedSignalState(ref TrafficLights trafficLights, ref CustomTrafficLights customTrafficLights,

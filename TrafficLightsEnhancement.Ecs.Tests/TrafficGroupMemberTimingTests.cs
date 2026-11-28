@@ -13,6 +13,34 @@ public sealed class TrafficGroupMemberTimingTests
         new TrafficGroup { m_CycleTimer = timer, m_CycleLength = length };
 
     [Theory]
+    [InlineData(20, 20)]
+    [InlineData(21, 21)]
+    [InlineData(-1, 19)]
+    public void Replay_keeps_positive_travel_time_and_wraps_negative_advances(int delay, int expected)
+    {
+        var member = new TrafficGroupMember { m_SignalDelay = delay };
+        member.RefreshGreenWaveTiming(GroupClock(0, 20), [10, 20], 2, Patterns.CustomPhase);
+        Assert.Equal(expected, member.GreenWaveHistoryDelay);
+    }
+
+    [Fact]
+    public void History_grows_as_samples_arrive_and_extra_local_phases_do_not_change_shared_intervals()
+    {
+        using var samples = new TestBuffer<GreenWaveSignalSample>(new GreenWaveSignalSample[4]);
+        var history = samples.Buffer;
+        var leader = new Entity { Index = 1, Version = 1 };
+        Assert.Equal(4, GreenWaveSignalSample.NextLength(history, 100_000, 0));
+        GreenWaveSignalSample.Record(history, leader, 0, default);
+        uint twoTicks = 2 * GreenWaveSignalSample.UpdateInterval * GreenWaveSignalSample.ShardCount;
+        Assert.Equal(8, GreenWaveSignalSample.NextLength(history, 100_000, twoTicks));
+        var member = new TrafficGroupMember { m_SignalDelay = 8 };
+        var group = GroupClock(0, 20);
+        group.m_MasterSignalGroupCount = 2;
+        member.RefreshGreenWaveTiming(group, [20], 3, Patterns.Vanilla);
+        Assert.Equal(0, member.m_PhaseOffset);
+    }
+
+    [Theory]
     [InlineData(1, 2)]
     [InlineData(2, 1)]
     public void Switching_replay_timelines_clears_the_old_green_before_opening_the_new_one(byte oldPhase, byte newPhase)
@@ -89,9 +117,10 @@ public sealed class TrafficGroupMemberTimingTests
         var member = new TrafficGroupMember { m_SignalDelay = 20 };
         member.RefreshGreenWaveTiming(group, ends, 2, Patterns.Vanilla);
         Assert.Equal(1, member.m_PhaseOffset);
-        Assert.False(member.NeedsGreenWaveRefresh(2, Patterns.Vanilla));
-        Assert.True(member.NeedsGreenWaveRefresh(3, Patterns.Vanilla));
-        Assert.True(member.NeedsGreenWaveRefresh(2, Patterns.CustomPhase));
+        Assert.False(member.NeedsGreenWaveRefresh(2, Patterns.Vanilla, group.m_MasterSignalGroupCount));
+        Assert.True(member.NeedsGreenWaveRefresh(3, Patterns.Vanilla, group.m_MasterSignalGroupCount));
+        Assert.True(member.NeedsGreenWaveRefresh(2, Patterns.CustomPhase, group.m_MasterSignalGroupCount));
+        Assert.True(member.NeedsGreenWaveRefresh(2, Patterns.Vanilla, 2));
         member.RefreshGreenWaveTiming(group, ends, 2, Patterns.CustomPhase);
         Assert.Equal(0, member.m_PhaseOffset);
     }

@@ -11,6 +11,10 @@ public struct GreenWaveSignalSample : IBufferElementData
     public const int UpdateInterval = 4;
     public const int ShardCount = 16;
     private const int FramesPerTick = UpdateInterval * ShardCount;
+    // A uint simulation frame timestamps at most this many distinct controller ticks.
+    private const int MaxSlots = (int)((1L << 32) / FramesPerTick);
+
+    public static bool CanRetainDelay(int delay) => delay > 0 && delay < MaxSlots - 1;
 
     private Entity m_Leader;
     private uint m_Frame;
@@ -43,6 +47,22 @@ public struct GreenWaveSignalSample : IBufferElementData
             return false;
         state = sample.m_State;
         return true;
+    }
+
+    public static int NextLength(DynamicBuffer<GreenWaveSignalSample> history, int delay, uint frame)
+    {
+        if (!CanRetainDelay(delay) || history.Length >= delay + 2)
+            return history.Length;
+        if (history.Length == 0)
+            return 4;
+
+        // Grow only as real samples approach eviction. A large requested delay on a
+        // newly loaded group should never allocate an entire empty history up front.
+        var oldest = history[Slot(unchecked(frame + 2 * FramesPerTick), history.Length)];
+        if (oldest.m_Leader == Entity.Null)
+            return history.Length;
+        uint age = unchecked(frame - oldest.m_Frame) / FramesPerTick;
+        return age >= history.Length - 3 && age < history.Length ? history.Length * 2 : history.Length;
     }
 
     public static void Grow(DynamicBuffer<GreenWaveSignalSample> history, int length)

@@ -6,6 +6,18 @@ namespace TrafficLightsEnhancement.Tests.TrafficGroups;
 public sealed class TrafficGroupPhaseMapTests
 {
     [Fact]
+    public void Offset_in_leader_order_skips_a_follower_only_side_street()
+    {
+        var leader = new[] { Phase(1, roadAxes: 1), Phase(2, roadAxes: 2) };
+        var follower = new[] { Phase(1, roadAxes: 1), Phase(2, roadAxes: 4), Phase(3, roadAxes: 2) };
+        Assert.True(TrafficGroupMovementMappingPolicy.TryBuild(leader, follower, out var map));
+        Assert.True(map.TryMapLeaderToMember(1, 1, out int offsetMovement));
+        Assert.Equal(3, offsetMovement);
+        Assert.True(map.TryMapLeaderToMember(2, 1, out int wrappedMovement));
+        Assert.Equal(1, wrappedMovement);
+    }
+
+    [Fact]
     public void Aligned_two_phase_signatures_keep_identity_mapping()
     {
         var leader = new[]

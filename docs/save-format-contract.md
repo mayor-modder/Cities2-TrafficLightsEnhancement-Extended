@@ -133,7 +133,7 @@ treated as save data:
 
 - `TrafficGroup.m_LastSyncTime`, `m_CycleTimer`, and all `m_Master*` clock
   fields. They are recomputed by group synchronization at runtime.
-- `TrafficGroupMember.m_TimingLeader`, `m_TimingPhaseCount`, and
+- `TrafficGroupMember.m_TimingLeader`, `m_TimingPhaseCount`, `m_TimingLeaderPhaseCount`, and
   `m_TimingLeaderPattern` track the inputs used to compute the follower's
   offset. Group synchronization rebuilds them after loading.
 - The custom green-wave replay delay and `GreenWaveSignalSample` buffer are
