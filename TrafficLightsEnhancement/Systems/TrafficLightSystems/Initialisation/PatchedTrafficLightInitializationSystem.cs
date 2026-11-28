@@ -119,6 +119,12 @@ public partial class PatchedTrafficLightInitializationSystem : Game.GameSystemBa
         public ComponentLookup<Node> m_NodeData;
 
         [ReadOnly]
+        public ComponentLookup<TrafficGroupMember> m_TrafficGroupMembers;
+
+        [ReadOnly]
+        public BufferLookup<GreenWaveSignalSample> m_HistoryLookup;
+
+        [ReadOnly]
         public ComponentLookup<Lane> m_LaneData;
 
         [ReadOnly]
@@ -308,6 +314,7 @@ public partial class PatchedTrafficLightInitializationSystem : Game.GameSystemBa
                 }
 
                 InitializeTrafficLights(subLanes, groups, groupCount, flag, flag2, ref trafficLights);
+                InvalidateLeaderReplay(entity, unfilteredChunkIndex);
                 nativeArray3[i] = trafficLights;
                 groups.Clear();
                 vehicleLanes.Clear();
@@ -320,6 +327,17 @@ public partial class PatchedTrafficLightInitializationSystem : Game.GameSystemBa
             if (groupIndexMap.IsCreated)
             {
                 groupIndexMap.Dispose();
+            }
+        }
+
+        private void InvalidateLeaderReplay(Entity junction, int sortKey)
+        {
+            if (m_TrafficGroupMembers.TryGetComponent(junction, out var member)
+                && member.m_IsGroupLeader && m_HistoryLookup.HasBuffer(member.m_GroupEntity))
+            {
+                // The rebuilt lanes can change what a phase serves even when its index survives.
+                // Clear at the modification barrier so parallel initializers never write the same group buffer.
+                m_CommandBuffer.SetBuffer<GreenWaveSignalSample>(sortKey, member.m_GroupEntity);
             }
         }
 
@@ -935,6 +953,8 @@ public partial class PatchedTrafficLightInitializationSystem : Game.GameSystemBa
             m_CurveData = InternalCompilerInterface.GetComponentLookup(ref __TypeHandle.__Game_Net_Curve_RO_ComponentLookup, ref base.CheckedStateRef),
             m_EdgeData = InternalCompilerInterface.GetComponentLookup(ref __TypeHandle.__Game_Net_Edge_RO_ComponentLookup, ref base.CheckedStateRef),
             m_NodeData = InternalCompilerInterface.GetComponentLookup(ref __TypeHandle.__Game_Net_Node_RO_ComponentLookup, ref base.CheckedStateRef),
+            m_TrafficGroupMembers = GetComponentLookup<TrafficGroupMember>(true),
+            m_HistoryLookup = GetBufferLookup<GreenWaveSignalSample>(true),
             m_LaneData = InternalCompilerInterface.GetComponentLookup(ref __TypeHandle.__Game_Net_Lane_RO_ComponentLookup, ref base.CheckedStateRef),
             m_PointOfInterestData = InternalCompilerInterface.GetComponentLookup(ref __TypeHandle.__Game_Common_PointOfInterest_RO_ComponentLookup, ref base.CheckedStateRef),
             m_TempData = InternalCompilerInterface.GetComponentLookup(ref __TypeHandle.__Game_Tools_Temp_RO_ComponentLookup, ref base.CheckedStateRef),

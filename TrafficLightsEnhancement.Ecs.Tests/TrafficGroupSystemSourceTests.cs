@@ -8,6 +8,21 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class TrafficGroupSystemSourceTests
 {
     [Fact]
+    public void Reinitializing_a_custom_leader_discards_replay_even_when_phase_count_is_unchanged()
+    {
+        string source = File.ReadAllText(GetRepositorySourcePath(
+            "TrafficLightsEnhancement", "Systems", "TrafficLightSystems", "Initialisation",
+            "PatchedTrafficLightInitializationSystem.cs"));
+        string initialize = ExtractMethod(source, "public void Execute");
+        Assert.Matches(@"InitializeTrafficLights\(subLanes, groups, groupCount, flag, flag2, ref trafficLights\);\s*InvalidateLeaderReplay\(entity, unfilteredChunkIndex\);", initialize);
+        string invalidate = ExtractMethod(source, "private void InvalidateLeaderReplay");
+        Assert.Contains("member.m_IsGroupLeader", invalidate);
+        Assert.Contains("m_HistoryLookup.HasBuffer(member.m_GroupEntity)", invalidate);
+        Assert.Contains("m_CommandBuffer.SetBuffer<GreenWaveSignalSample>(sortKey, member.m_GroupEntity)", invalidate);
+        Assert.DoesNotContain("SignalGroupCount", invalidate);
+    }
+
+    [Fact]
     public void Matching_only_follower_durations_keeps_the_leaders_replay_window()
     {
         string source = File.ReadAllText(GetTrafficGroupSystemPath());
