@@ -14,7 +14,7 @@ public sealed class TrafficGroupSystemSourceTests
         string patched = File.ReadAllText(GetPatchedTrafficLightSystemPath());
         string publish = ExtractMethod(patched, "private void PublishSameTickMasterState");
         Assert.Contains("GreenWaveSignalSample.Record", publish);
-        string sync = ExtractMethod(simulation, "public static void SyncSignalGroupWithLeader");
+        string sync = ExtractMethod(simulation, "public static TrafficGroupLockstepSyncDisposition SyncSignalGroupWithLeader");
         Assert.Contains("GreenWaveSignalSample.TryRead", sync);
         Assert.DoesNotContain("group.m_GreenWaveEnabled\n                && job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup", sync.Replace("\r", ""));
         Assert.Contains("group.m_MasterCustomTimer, group.m_MasterSignalGroupCount", simulation);
@@ -548,7 +548,7 @@ public sealed class TrafficGroupSystemSourceTests
     public void Follower_sync_uses_physical_map_and_preserves_optional_zero()
     {
         string source = File.ReadAllText(GetCustomStateMachinePath());
-        string syncSource = ExtractMethod(source, "public static void SyncSignalGroupWithLeader");
+        string syncSource = ExtractMethod(source, "public static TrafficGroupLockstepSyncDisposition SyncSignalGroupWithLeader");
         string patchedSource = File.ReadAllText(GetPatchedTrafficLightSystemPath());
         string execute = ExtractSection(
             patchedSource,
@@ -561,7 +561,7 @@ public sealed class TrafficGroupSystemSourceTests
         Assert.Contains(
             "TryMapLeaderToMember",
             syncSource);
-        string apply = ExtractMethod(source, "public static void ApplyMappedSignalState");
+        string apply = ExtractMethod(source, "public static TrafficGroupLockstepSyncDisposition ApplyMappedSignalState");
         Assert.Contains("ApplyMappedSignalState(ref trafficLights", syncSource);
         Assert.Matches(
             new Regex(

@@ -156,9 +156,11 @@ For a custom-phase green wave, the controller records the leader's current
 phase, pending phase, transition state and timers at each signal update. A
 follower replays the sample from its travel delay in controller ticks, mapping
 both movements to its own junction. A positive delay includes every elapsed
-controller tick, including clearance. A negative advance uses the equivalent
-look-back in the configured cycle. While history fills after loading or editing the leader, or when the
-required sample is unavailable, the follower uses its calculated phase offset.
+controller tick, including clearance. For a negative advance the follower uses
+the last measured interval between starts of the same leader movement. This
+reproduces an advance exactly for a repeating cycle. With adaptive timing it
+uses the previous cycle as an estimate. Until the required history is available
+after loading or editing the leader, the follower uses its calculated phase offset.
 When a new delay or the first available sample calls for an incompatible green,
 the follower clears its current movement before joining the new sequence.
 Vanilla and predefined leaders use the offset calculation throughout.

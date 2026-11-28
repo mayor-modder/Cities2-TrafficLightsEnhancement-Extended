@@ -52,11 +52,9 @@ public struct TrafficGroupMember : IComponentData, ISerializable
         GreenWaveHistoryDelay = 0;
         if (leaderPattern == CustomTrafficLights.Patterns.CustomPhase)
         {
-            // A positive delay refers to elapsed controller ticks, including clearance.
-            // An advance uses the equivalent look-back within the configured cycle.
-            GreenWaveHistoryDelay = m_SignalDelay >= 0 && mainPhaseStartTime == 0f ? m_SignalDelay
-                : arrivalTime >= 0f ? (int)System.Math.Min((double)arrivalTime, int.MaxValue)
-                : (int)TrafficGroupTimingPolicy.WrapCyclePosition(arrivalTime, 0f, cycleLength);
+            // Replay resolves advances once it has measured a complete controller cycle.
+            double delay = (double)m_SignalDelay + mainPhaseStartTime;
+            GreenWaveHistoryDelay = (int)System.Math.Max(int.MinValue, System.Math.Min(delay, int.MaxValue));
         }
         // Group setup also gives vanilla and predefined leaders a placeholder phase buffer.
         if (leaderPattern == CustomTrafficLights.Patterns.CustomPhase)

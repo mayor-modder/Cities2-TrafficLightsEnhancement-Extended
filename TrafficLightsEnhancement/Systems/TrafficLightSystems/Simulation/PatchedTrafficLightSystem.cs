@@ -450,7 +450,7 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
                                 m_TrafficLightData);
                     }
 
-                    CustomStateMachine.SyncSignalGroupWithLeader(
+                    var syncDisposition = CustomStateMachine.SyncSignalGroupWithLeader(
                         this,
                         currentEntity,
                         groupEntity,
@@ -480,10 +480,9 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
                             TrafficGroupLockstepRuntimeDiagnostics.CountRenderedLights(
                                 subObjects,
                                 m_TrafficLightData);
-                        lockstepDebug.SyncDisposition =
-                            TrafficGroupLockstepSyncDisposition.Applied;
-                        lockstepDebug.PassFlags |=
-                            TrafficGroupLockstepPassFlags.SynchronizationApplied;
+                        lockstepDebug.SyncDisposition = syncDisposition;
+                        if (syncDisposition == TrafficGroupLockstepSyncDisposition.Applied)
+                            lockstepDebug.PassFlags |= TrafficGroupLockstepPassFlags.SynchronizationApplied;
                         m_ExtraTypeHandle.m_TrafficGroupLockstepDebugState[
                             currentEntity] = lockstepDebug;
                     }

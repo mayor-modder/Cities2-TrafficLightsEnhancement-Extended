@@ -987,7 +987,7 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
             return true;
         }
 
-        public static void SyncSignalGroupWithLeader(
+        public static TrafficGroupLockstepSyncDisposition SyncSignalGroupWithLeader(
             PatchedTrafficLightSystem.UpdateTrafficLightsJob job,
             Entity currentEntity,
             Entity groupEntity,
@@ -999,11 +999,11 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
                 || !job.m_ExtraTypeHandle.m_TrafficGroupMember.TryGetComponent(currentEntity, out var member)
                 || !job.m_ExtraTypeHandle.m_TrafficGroupPhaseMapping.TryGetComponent(currentEntity, out var phaseMapping)
                 || !phaseMapping.m_Map.IsComplete)
-                return;
+                return TrafficGroupLockstepSyncDisposition.IncompleteMapping;
 
             bool stagger = group.m_GreenWaveEnabled && member.m_SignalDelay != 0;
             bool replay = false;
-            if (stagger && member.GreenWaveHistoryDelay > 0
+            if (stagger && member.GreenWaveHistoryDelay != 0
                 && job.m_ExtraTypeHandle.m_GreenWaveHistory.TryGetBuffer(groupEntity, out var history)
                 && GreenWaveSignalSample.TryRead(history, member.m_LeaderEntity, job.m_SimulationFrame,
                     member.GreenWaveHistoryDelay, out var delayed)
@@ -1017,20 +1017,20 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
 
             int phaseOffset = stagger && !replay ? member.m_PhaseOffset : 0;
             if (!phaseMapping.m_Map.TryMapLeaderToMember(masterState.CurrentSignalGroup, phaseOffset, out int mappedPhase))
-                return;
+                return TrafficGroupLockstepSyncDisposition.UnmappedCurrentPhase;
             int mappedNext = 0;
             if (masterState.NextSignalGroup != 0 && !phaseMapping.m_Map.TryMapLeaderToMember(masterState.NextSignalGroup, phaseOffset, out mappedNext))
-                return;
+                return TrafficGroupLockstepSyncDisposition.UnmappedNextPhase;
 
             int edgeDelay = stagger ? GetSignalDelayForJunction(job, currentEntity, (byte)mappedPhase) : 0;
-            ApplyMappedSignalState(ref trafficLights, ref customTrafficLights, masterState, (byte)mappedPhase, (byte)mappedNext, edgeDelay,
+            return ApplyMappedSignalState(ref trafficLights, ref customTrafficLights, masterState, (byte)mappedPhase, (byte)mappedNext, edgeDelay,
                 job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderLights)
                 && leaderLights.GetPatternOnly() == CustomTrafficLights.Patterns.CustomPhase
                 && job.m_ExtraTypeHandle.m_TrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderSignals)
                 && (leaderSignals.m_Flags & TrafficLightFlags.MoveableBridge) == 0);
         }
 
-        public static void ApplyMappedSignalState(ref TrafficLights trafficLights, ref CustomTrafficLights customTrafficLights,
+        public static TrafficGroupLockstepSyncDisposition ApplyMappedSignalState(ref TrafficLights trafficLights, ref CustomTrafficLights customTrafficLights,
             TrafficGroupMasterSignalState masterState, byte mappedPhase, byte mappedNext, int edgeDelay, bool customLeader)
         {
             if (customLeader && !CanFollowCustomTransition(trafficLights, masterState.State, mappedPhase, mappedNext))
@@ -1061,7 +1061,7 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
                 }
                 trafficLights.m_Timer = 0;
                 customTrafficLights.m_Timer = 0;
-                return;
+                return TrafficGroupLockstepSyncDisposition.Clearing;
             }
             trafficLights.m_State = masterState.State;
             trafficLights.m_CurrentSignalGroup = mappedPhase;
@@ -1069,6 +1069,7 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
             trafficLights.m_Timer = (byte)math.clamp(masterState.Timer - edgeDelay, 0, 255);
             customTrafficLights.m_Timer = edgeDelay == 0 ? masterState.CustomTimer
                 : (uint)math.max(0, (int)masterState.CustomTimer - edgeDelay);
+            return TrafficGroupLockstepSyncDisposition.Applied;
         }
 
         private static bool CanFollowCustomTransition(TrafficLights lights, TrafficLightState state, byte current, byte next)

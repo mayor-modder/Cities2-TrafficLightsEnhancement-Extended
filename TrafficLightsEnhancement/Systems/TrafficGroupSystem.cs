@@ -1070,6 +1070,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 		var leaderPattern = GetJunctionPattern(leaderEntity);
 		float[] leaderPhaseEnds = null;
 		int longestDelay = 0;
+		bool hasAdvance = false;
 		var members = GetGroupMembers(groupEntity);
 		
 		foreach (var memberEntity in members)
@@ -1104,6 +1105,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			}
 			if (GreenWaveSignalSample.CanRetainDelay(memberData.GreenWaveHistoryDelay))
 				longestDelay = math.max(longestDelay, memberData.GreenWaveHistoryDelay);
+			hasAdvance |= memberData.GreenWaveHistoryDelay < 0;
 
 			float memberCyclePos = TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, memberData.m_SignalDelay, group.m_CycleLength);
 
@@ -1112,10 +1114,12 @@ public partial class TrafficGroupSystem : GameSystemBase
 		}
 
 		members.Dispose();
-		if (longestDelay > 0 && leaderPattern == CustomTrafficLights.Patterns.CustomPhase)
+		if ((longestDelay > 0 || hasAdvance) && leaderPattern == CustomTrafficLights.Patterns.CustomPhase)
 		{
 			if (!EntityManager.TryGetBuffer<GreenWaveSignalSample>(groupEntity, false, out var history))
 				history = EntityManager.AddBuffer<GreenWaveSignalSample>(groupEntity);
+			if (hasAdvance)
+				longestDelay = math.max(longestDelay, math.max(1, GreenWaveSignalSample.ObservedPeriod(history, leaderEntity, m_SimulationSystem.frameIndex)));
 			int length = GreenWaveSignalSample.NextLength(history, longestDelay, m_SimulationSystem.frameIndex);
 			if (length > history.Length)
 				GreenWaveSignalSample.Grow(history, length);

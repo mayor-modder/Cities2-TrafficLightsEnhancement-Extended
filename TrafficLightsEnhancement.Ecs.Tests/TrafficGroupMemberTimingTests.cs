@@ -9,14 +9,41 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 
 public sealed class TrafficGroupMemberTimingTests
 {
+    [Fact]
+    public void One_tick_advance_matches_the_next_actual_fixed_controller_update()
+    {
+        var leader = new Entity { Index = 1, Version = 1 };
+        var custom = new CustomTrafficLights(Patterns.CustomPhase, CustomTrafficLights.TrafficMode.FixedTimed);
+        var phase = new CustomPhaseData { m_MinimumDuration = 10, m_MaximumDuration = 10 };
+        using var phases = new TestBuffer<CustomPhaseData>(phase, phase);
+        using var samples = new TestBuffer<GreenWaveSignalSample>(new GreenWaveSignalSample[64]);
+        var member = new TrafficGroupMember { m_SignalDelay = -1 };
+        member.RefreshGreenWaveTiming(GroupClock(0, 20), [10, 20], 2, Patterns.CustomPhase);
+        var lights = new TrafficLights { m_SignalGroupCount = 2, m_State = TrafficLightState.Ongoing, m_CurrentSignalGroup = 1 };
+        const uint stride = GreenWaveSignalSample.UpdateInterval * GreenWaveSignalSample.ShardCount;
+        for (uint tick = 0; tick < 80; tick++)
+        {
+            GreenWaveSignalSample.Record(samples.Buffer, leader, tick * stride,
+                new TrafficGroupMasterSignalState(lights.m_State, lights.m_CurrentSignalGroup, lights.m_NextSignalGroup,
+                    lights.m_Timer, custom.m_Timer, lights.m_SignalGroupCount));
+            CustomStateMachine.UpdateTrafficLightState(ref lights, ref custom, phases.Buffer);
+            if (tick < 52) continue;
+            Assert.True(GreenWaveSignalSample.TryRead(samples.Buffer, leader, tick * stride, member.GreenWaveHistoryDelay, out var advance));
+            Assert.Equal(lights.m_State, advance.State);
+            Assert.Equal(lights.m_CurrentSignalGroup, advance.CurrentSignalGroup);
+            Assert.Equal(lights.m_NextSignalGroup, advance.NextSignalGroup);
+            Assert.Equal(custom.m_Timer, advance.CustomTimer);
+        }
+    }
+
     private static TrafficGroup GroupClock(float timer, float length) =>
         new TrafficGroup { m_CycleTimer = timer, m_CycleLength = length };
 
     [Theory]
     [InlineData(20, 20)]
     [InlineData(21, 21)]
-    [InlineData(-1, 19)]
-    public void Replay_keeps_positive_travel_time_and_wraps_negative_advances(int delay, int expected)
+    [InlineData(-1, -1)]
+    public void Replay_preserves_the_signed_request_until_sampling(int delay, int expected)
     {
         var member = new TrafficGroupMember { m_SignalDelay = delay };
         member.RefreshGreenWaveTiming(GroupClock(0, 20), [10, 20], 2, Patterns.CustomPhase);
@@ -50,7 +77,10 @@ public sealed class TrafficGroupMemberTimingTests
         var target = new TrafficGroupMasterSignalState(TrafficLightState.Ongoing, newPhase, 0, 3, 12, 2);
         foreach (var state in new[] { TrafficLightState.Ending, TrafficLightState.Changing, TrafficLightState.Beginning, TrafficLightState.Ongoing })
         {
-            CustomStateMachine.ApplyMappedSignalState(ref lights, ref custom, target, newPhase, 0, 0, customLeader: true);
+            var disposition = CustomStateMachine.ApplyMappedSignalState(ref lights, ref custom, target, newPhase, 0, 0, customLeader: true);
+            Assert.Equal(state == TrafficLightState.Ongoing
+                ? global::TrafficLightsEnhancement.Logic.TrafficGroups.TrafficGroupLockstepSyncDisposition.Applied
+                : global::TrafficLightsEnhancement.Logic.TrafficGroups.TrafficGroupLockstepSyncDisposition.Clearing, disposition);
             Assert.Equal(state, lights.m_State);
             if (state == TrafficLightState.Ending || state == TrafficLightState.Changing)
             {

@@ -19,34 +19,69 @@ public struct GreenWaveSignalSample : IBufferElementData
     private Entity m_Leader;
     private uint m_Frame;
     private TrafficGroupMasterSignalState m_State;
+    private byte m_AnchorPhase;
+    private uint m_AnchorFrame;
+    private int m_ObservedPeriod;
 
     private static int Slot(uint frame, int length) => (int)((frame / FramesPerTick) % (uint)length);
 
     public static void Record(DynamicBuffer<GreenWaveSignalSample> history, Entity leader, uint frame,
         TrafficGroupMasterSignalState state)
     {
-        history[Slot(frame, history.Length)] = new GreenWaveSignalSample
+        var sample = history[Slot(unchecked(frame - FramesPerTick), history.Length)];
+        if (sample.m_Leader != leader || unchecked(frame - sample.m_Frame) != FramesPerTick
+            || sample.m_State.SignalGroupCount != state.SignalGroupCount)
+            sample = default;
+        // Starting the same movement again measures a full cycle including its clearance.
+        if (state.State == Game.Net.TrafficLightState.Ongoing && state.CustomTimer == 0 && state.CurrentSignalGroup != 0)
         {
-            m_Leader = leader, m_Frame = frame, m_State = state
-        };
+            if (sample.m_AnchorPhase == state.CurrentSignalGroup)
+            {
+                sample.m_ObservedPeriod = (int)(unchecked(frame - sample.m_AnchorFrame) / FramesPerTick);
+                sample.m_AnchorFrame = frame;
+            }
+            else if (sample.m_AnchorPhase == 0)
+            {
+                sample.m_AnchorPhase = state.CurrentSignalGroup;
+                sample.m_AnchorFrame = frame;
+            }
+        }
+        sample.m_Leader = leader;
+        sample.m_Frame = frame;
+        sample.m_State = state;
+        history[Slot(frame, history.Length)] = sample;
     }
 
     public static bool TryRead(DynamicBuffer<GreenWaveSignalSample> history, Entity leader, uint frame,
         int delay, out TrafficGroupMasterSignalState state)
     {
         state = default;
-        if (delay <= 0 || delay >= history.Length || leader == Entity.Null)
+        if (history.Length == 0 || leader == Entity.Null)
             return false;
-
+        if (delay < 0)
+        {
+            int period = ObservedPeriod(history, leader, frame);
+            if (period == 0) return false;
+            delay = (delay % period + period) % period;
+        }
+        if (delay >= history.Length) return false;
         uint target = unchecked(frame - (uint)delay * FramesPerTick);
-        // The follower may update earlier in the shard rotation than the leader.
-        var sample = history[Slot(target, history.Length)];
-        if (unchecked(target - sample.m_Frame) >= FramesPerTick || sample.m_Leader != leader)
-            sample = history[Slot(unchecked(target - FramesPerTick), history.Length)];
-        if (sample.m_Leader != leader || unchecked(target - sample.m_Frame) >= FramesPerTick)
-            return false;
+        if (!TryGetSample(history, leader, target, out var sample)) return false;
         state = sample.m_State;
         return true;
+    }
+
+    public static int ObservedPeriod(DynamicBuffer<GreenWaveSignalSample> history, Entity leader, uint frame) =>
+        history.Length > 0 && TryGetSample(history, leader, frame, out var sample) ? sample.m_ObservedPeriod : 0;
+
+    private static bool TryGetSample(DynamicBuffer<GreenWaveSignalSample> history, Entity leader, uint target,
+        out GreenWaveSignalSample sample)
+    {
+        // The follower may update earlier in the shard rotation than the leader.
+        sample = history[Slot(target, history.Length)];
+        if (unchecked(target - sample.m_Frame) >= FramesPerTick || sample.m_Leader != leader)
+            sample = history[Slot(unchecked(target - FramesPerTick), history.Length)];
+        return sample.m_Leader == leader && unchecked(target - sample.m_Frame) < FramesPerTick;
     }
 
     public static int NextLength(DynamicBuffer<GreenWaveSignalSample> history, int delay, uint frame)
