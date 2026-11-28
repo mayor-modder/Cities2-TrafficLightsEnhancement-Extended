@@ -174,7 +174,9 @@ remains zero to mean that no next phase is pending.
 `CalculateGreenWaveTiming(...)` refreshes each follower from its stored signal
 delay. For vanilla and predefined leaders, a placeholder phase buffer supplies
 the cycle length. Timing divides that cycle evenly across each follower's phase
-count. When the buffer supplies no usable cycle length, timing uses the stored
+count. Vanilla and predefined followers use their live signal-group count.
+Changing a custom follower's phase count recalculates its offset from its stored
+delay. When the buffer supplies no usable cycle length, timing uses the stored
 delay as the offset, or a distance-based estimate when that delay is zero.
 
 Adding a follower initializes its timing from its distance to the leader.
@@ -190,7 +192,8 @@ group clock into the new cycle before refreshing follower positions.
   custom cycle length
 - computes the configured main phase's start time inside the leader cycle
 - converts arrival time into a zero-based member phase offset
-- wraps the member cycle position against the leader cycle length
+- wraps the member cycle position against the group clock's cycle length,
+  including after a merge sets it to a different value from the leader's cycle
 
 `ApplyCoordination(...)` is narrower than its name suggests. In green-wave mode
 it refreshes each follower's `m_MemberCycleTimer` from the group cycle timer and

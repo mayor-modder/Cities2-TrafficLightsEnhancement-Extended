@@ -2433,7 +2433,7 @@ public partial class UISystem
                 customPhaseDataBuffer = EntityManager.AddBuffer<CustomPhaseData>(m_SelectedEntity);
             }
             customPhaseDataBuffer.Add(new CustomPhaseData());
-            RecalculateGroupCycleForJunction(m_SelectedEntity);
+            RecalculateGroupCycleForJunction(m_SelectedEntity, phaseCountChanged: true);
             UpdateActiveEditingCustomPhaseIndex(customPhaseDataBuffer.Length - 1);
             m_MainPanelBinding.Update();
             UpdateEdgeInfo(m_SelectedEntity);
@@ -2470,7 +2470,7 @@ public partial class UISystem
                 CustomPhaseUtils.SwapBit(edgeGroupMaskBuffer, i, i + 1);
             }
 
-            RecalculateGroupCycleForJunction(m_SelectedEntity);
+            RecalculateGroupCycleForJunction(m_SelectedEntity, phaseCountChanged: true);
             if (m_ActiveEditingCustomPhaseIndexBinding.Value >= customPhaseDataBuffer.Length)
             {
                 UpdateActiveEditingCustomPhaseIndex(customPhaseDataBuffer.Length - 1);
@@ -2804,14 +2804,21 @@ public partial class UISystem
         UpdateEntity(addUpdated: false);
     }
 
-    private void RecalculateGroupCycleForJunction(Entity junction)
+    private void RecalculateGroupCycleForJunction(Entity junction, bool phaseCountChanged = false)
     {
-        if (EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member)
-            && member.m_IsGroupLeader
-            && member.m_GroupEntity != Entity.Null)
+        if (!EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member)
+            || member.m_GroupEntity == Entity.Null)
         {
-            World.GetOrCreateSystemManaged<TrafficGroupSystem>()
-                .RecalculateGroupCycleLength(member.m_GroupEntity);
+            return;
+        }
+        var groups = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
+        if (member.m_IsGroupLeader)
+        {
+            groups.RecalculateGroupCycleLength(member.m_GroupEntity);
+        }
+        else if (phaseCountChanged)
+        {
+            groups.RefreshFollowerPhaseTiming(junction, member);
         }
     }
 

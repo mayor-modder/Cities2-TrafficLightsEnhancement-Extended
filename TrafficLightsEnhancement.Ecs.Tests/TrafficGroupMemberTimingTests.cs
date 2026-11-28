@@ -6,6 +6,35 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 
 public sealed class TrafficGroupMemberTimingTests
 {
+    private static TrafficGroup GroupClock(float timer, float length) =>
+        new TrafficGroup { m_CycleTimer = timer, m_CycleLength = length };
+
+    [Fact]
+    public void Merged_group_clock_wraps_the_follower_timer_at_the_group_length()
+    {
+        var group = new TrafficGroup { m_CycleLength = 30, m_CycleTimer = 25 };
+        var member = new TrafficGroupMember { m_SignalDelay = 1 };
+        member.RefreshGreenWaveTiming(group, [10, 20], 2, Patterns.CustomPhase);
+        Assert.Equal(24f, member.m_MemberCycleTimer);
+        group.m_CycleTimer++;
+        member.RefreshGreenWaveTiming(group, [10, 20], 2, Patterns.CustomPhase);
+        Assert.Equal(25f, member.m_MemberCycleTimer);
+    }
+
+    [Fact]
+    public void Follower_recovers_its_third_phase_offset_when_its_phase_count_catches_up()
+    {
+        var member = new TrafficGroupMember { m_SignalDelay = 25 };
+        var group = GroupClock(5, 30);
+        float[] ends = [10, 20, 30];
+        member.RefreshGreenWaveTiming(group, ends, 2, Patterns.CustomPhase);
+        Assert.Equal(0, member.m_PhaseOffset);
+        member.RefreshGreenWaveTiming(group, ends, 3, Patterns.CustomPhase);
+        Assert.Equal(2, member.m_PhaseOffset);
+        Assert.Equal(25, member.m_SignalDelay);
+        Assert.Equal(10f, member.m_MemberCycleTimer);
+    }
+
     [Theory]
     [InlineData(Patterns.Vanilla, 1)]
     [InlineData(Patterns.SplitPhasing, 1)]
@@ -15,7 +44,7 @@ public sealed class TrafficGroupMemberTimingTests
         var placeholder = new CustomPhaseData();
         var member = new TrafficGroupMember { m_SignalDelay = 12 };
 
-        member.RefreshGreenWaveTiming(5, [placeholder.m_MaximumDuration], 2, leaderPattern);
+        member.RefreshGreenWaveTiming(GroupClock(5, 20), [placeholder.m_MaximumDuration], 2, leaderPattern);
 
         Assert.Equal(expectedOffset, member.m_PhaseOffset);
         Assert.Equal(13f, member.m_MemberCycleTimer);
@@ -26,9 +55,9 @@ public sealed class TrafficGroupMemberTimingTests
     public void Swapping_unequal_leader_phases_changes_the_offset_at_the_same_delay()
     {
         var member = new TrafficGroupMember { m_SignalDelay = 20 };
-        member.RefreshGreenWaveTiming(0, [30, 35], 2, Patterns.CustomPhase);
+        member.RefreshGreenWaveTiming(GroupClock(0, 35), [30, 35], 2, Patterns.CustomPhase);
         Assert.Equal(0, member.m_PhaseOffset);
-        member.RefreshGreenWaveTiming(0, [5, 35], 2, Patterns.CustomPhase);
+        member.RefreshGreenWaveTiming(GroupClock(0, 35), [5, 35], 2, Patterns.CustomPhase);
         Assert.Equal(1, member.m_PhaseOffset);
         Assert.Equal(20, member.m_SignalDelay);
     }
@@ -41,9 +70,10 @@ public sealed class TrafficGroupMemberTimingTests
         group.SetCycleLength(30f);
         Assert.Equal(20f, group.m_CycleTimer);
         Assert.Equal(30f, group.m_CycleLength);
-        member.RefreshGreenWaveTiming(group.m_CycleTimer, [15, 30], 2, Patterns.CustomPhase);
+        member.RefreshGreenWaveTiming(group, [15, 30], 2, Patterns.CustomPhase);
         Assert.Equal(15f, member.m_MemberCycleTimer);
-        member.RefreshGreenWaveTiming(group.m_CycleTimer + 1, [15, 30], 2, Patterns.CustomPhase);
+        group.m_CycleTimer++;
+        member.RefreshGreenWaveTiming(group, [15, 30], 2, Patterns.CustomPhase);
         Assert.Equal(16f, member.m_MemberCycleTimer);
     }
 
@@ -52,11 +82,11 @@ public sealed class TrafficGroupMemberTimingTests
     {
         var member = new TrafficGroupMember { m_SignalDelay = 20 };
 
-        member.RefreshGreenWaveTiming(cycleTimer: 5, leaderPhaseEnds: [30, 60], phaseCount: 2, leaderPattern: Patterns.CustomPhase);
+        member.RefreshGreenWaveTiming(GroupClock(5, 60), leaderPhaseEnds: [30, 60], phaseCount: 2, leaderPattern: Patterns.CustomPhase);
         Assert.Equal(0, member.m_PhaseOffset);
         Assert.Equal(45f, member.m_MemberCycleTimer);
 
-        member.RefreshGreenWaveTiming(cycleTimer: 5, leaderPhaseEnds: [15, 30], phaseCount: 2, leaderPattern: Patterns.CustomPhase);
+        member.RefreshGreenWaveTiming(GroupClock(5, 30), leaderPhaseEnds: [15, 30], phaseCount: 2, leaderPattern: Patterns.CustomPhase);
         Assert.Equal(1, member.m_PhaseOffset);
         Assert.Equal(15f, member.m_MemberCycleTimer);
         Assert.Equal(20, member.m_SignalDelay);
@@ -66,7 +96,7 @@ public sealed class TrafficGroupMemberTimingTests
     public void Arrival_twenty_ticks_into_a_thirty_five_tick_cycle_is_still_in_the_long_first_phase()
     {
         var member = new TrafficGroupMember { m_SignalDelay = 20 };
-        member.RefreshGreenWaveTiming(cycleTimer: 5, leaderPhaseEnds: [30, 35], phaseCount: 2, leaderPattern: Patterns.CustomPhase);
+        member.RefreshGreenWaveTiming(GroupClock(5, 35), leaderPhaseEnds: [30, 35], phaseCount: 2, leaderPattern: Patterns.CustomPhase);
         Assert.Equal(0, member.m_PhaseOffset);
         Assert.Equal(20f, member.m_MemberCycleTimer);
         Assert.Equal(20, member.m_SignalDelay);
@@ -76,7 +106,7 @@ public sealed class TrafficGroupMemberTimingTests
     public void Main_phase_start_shifts_arrival_without_changing_the_signed_signal_delay()
     {
         var member = new TrafficGroupMember { m_SignalDelay = -5 };
-        member.RefreshGreenWaveTiming(cycleTimer: 28, leaderPhaseEnds: [15, 30], phaseCount: 2, leaderPattern: Patterns.CustomPhase, mainPhaseStartTime: 20);
+        member.RefreshGreenWaveTiming(GroupClock(28, 30), leaderPhaseEnds: [15, 30], phaseCount: 2, leaderPattern: Patterns.CustomPhase, mainPhaseStartTime: 20);
 
         Assert.Equal(1, member.m_PhaseOffset);
         Assert.Equal(3f, member.m_MemberCycleTimer);

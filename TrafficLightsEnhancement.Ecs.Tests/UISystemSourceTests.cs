@@ -93,12 +93,16 @@ public sealed class UISystemSourceTests
         string source = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
         string method = ExtractMethod(source, signature);
         int writeIndex = method.IndexOf(write, StringComparison.Ordinal);
-        int cycleIndex = method.IndexOf("RecalculateGroupCycleForJunction(m_SelectedEntity)", StringComparison.Ordinal);
+        bool changesCount = signature.Contains("CallAddCustomPhase") || signature.Contains("CallRemoveCustomPhase");
+        string cycleCall = changesCount ? "RecalculateGroupCycleForJunction(m_SelectedEntity, phaseCountChanged: true)"
+            : "RecalculateGroupCycleForJunction(m_SelectedEntity)";
+        int cycleIndex = method.IndexOf(cycleCall, StringComparison.Ordinal);
         int refreshIndex = method.IndexOf("m_MainPanelBinding", StringComparison.Ordinal);
         Assert.True(writeIndex >= 0 && writeIndex < cycleIndex && cycleIndex < refreshIndex);
         string refresh = ExtractMethod(source, "private void RecalculateGroupCycleForJunction");
         Assert.Contains("TryGetComponent<TrafficGroupMember>(junction", refresh);
-        Assert.Matches(@"&& member\.m_IsGroupLeader\s*&& member\.m_GroupEntity != Entity\.Null\)", refresh);
+        Assert.Contains("if (member.m_IsGroupLeader)", refresh);
+        Assert.Contains("RefreshFollowerPhaseTiming(junction", refresh);
         Assert.Contains("RecalculateGroupCycleLength(member.m_GroupEntity)", refresh);
     }
 

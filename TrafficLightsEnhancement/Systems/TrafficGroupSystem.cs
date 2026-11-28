@@ -1200,7 +1200,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			}
 
 			var member = EntityManager.GetComponentData<TrafficGroupMember>(memberEntity);
-			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern);
+			member.RefreshGreenWaveTiming(group, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern);
 			EntityManager.SetComponentData(memberEntity, member);
 		}
 	}
@@ -1297,7 +1297,7 @@ public partial class TrafficGroupSystem : GameSystemBase
 			{
 				member.m_SignalDelay = travelDelay;
 			}
-			member.RefreshGreenWaveTiming(group.m_CycleTimer, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern, mainPhaseStartTime);
+			member.RefreshGreenWaveTiming(group, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern, mainPhaseStartTime);
 		}
 		else
 		{
@@ -1309,20 +1309,33 @@ public partial class TrafficGroupSystem : GameSystemBase
 		EntityManager.SetComponentData(memberEntity, member);
 	}
 
+	public void RefreshFollowerPhaseTiming(Entity memberEntity, TrafficGroupMember member)
+	{
+		if (member.m_IsGroupLeader || !EntityManager.TryGetComponent(member.m_GroupEntity, out TrafficGroup group)
+			|| !group.m_GreenWaveEnabled || member.m_LeaderEntity == Entity.Null
+			|| !TryGetLeaderPhaseEnds(member.m_LeaderEntity, out var leaderPhaseEnds))
+		{
+			return;
+		}
+
+		member.RefreshGreenWaveTiming(group, leaderPhaseEnds, GetPhaseCount(memberEntity), GetJunctionPattern(member.m_LeaderEntity));
+		EntityManager.SetComponentData(memberEntity, member);
+	}
+
 	private int GetPhaseCount(Entity junctionEntity)
 	{
-		if (EntityManager.HasBuffer<CustomPhaseData>(junctionEntity))
+		if (UsesCustomPhase(junctionEntity))
 		{
-			return EntityManager.TryGetBuffer<CustomPhaseData>(junctionEntity, false, out var phases) ? phases.Length : 0;
+			return EntityManager.TryGetBuffer<CustomPhaseData>(junctionEntity, true, out var phases) ? phases.Length : 0;
 		}
-		return 1;
+		return EntityManager.TryGetComponent(junctionEntity, out TrafficLights lights) ? lights.m_SignalGroupCount : 0;
 	}
 
 	// Determines which phase (1-indexed) a member should be in based on its position in the cycle.
 	// Walks the CustomPhaseData durations to find which phase window the cyclePosition falls into.
 	private int DeterminePhaseFromCyclePosition(Entity memberEntity, float cyclePosition, float cycleLength)
 	{
-		if (!EntityManager.HasBuffer<CustomPhaseData>(memberEntity) ||
+		if (!UsesCustomPhase(memberEntity) ||
 			!EntityManager.TryGetBuffer<CustomPhaseData>(memberEntity, true, out var phases) ||
 			phases.Length == 0)
 		{
@@ -1703,6 +1716,8 @@ public partial class TrafficGroupSystem : GameSystemBase
 		var memberPhases = EntityManager.GetBuffer<CustomPhaseData>(memberEntity);
 		if (leaderHasCustomPhases)
 		{
+			bool refreshFollower = memberEntity != leaderEntity
+				&& (memberPhases.Length < leaderPhases.Length || !UsesCustomPhase(memberEntity));
 			EnsureMemberUsesCustomPhases(memberEntity);
 			for (int i = memberPhases.Length; i < leaderPhases.Length; i++)
 			{
@@ -1713,6 +1728,10 @@ public partial class TrafficGroupSystem : GameSystemBase
 					m_MaximumDuration = leaderPhase.m_MaximumDuration
 				};
 				memberPhases.Add(memberPhase);
+			}
+			if (refreshFollower && EntityManager.TryGetComponent(memberEntity, out TrafficGroupMember member))
+			{
+				RefreshFollowerPhaseTiming(memberEntity, member);
 			}
 		}
 		else if (memberPhases.Length == 0)
