@@ -5,6 +5,13 @@ namespace TrafficLightsEnhancement.Tests.TrafficGroups;
 
 public sealed class TrafficGroupLockstepDiagnosticsTests
 {
+    [Fact]
+    public void Clearance_has_a_distinct_diagnostic_while_the_follower_acquires_lockstep()
+    {
+        var evidence = CreateAppliedEvidence(disposition: TrafficGroupLockstepSyncDisposition.Clearing);
+        Assert.Equal(TrafficGroupLockstepVerdict.Clearing, TrafficGroupLockstepDiagnostics.Classify(in evidence).Verdict);
+    }
+
     private static readonly TrafficGroupLockstepControllerSnapshot Expected =
         new(2, 1, 2, 30, 300, 4);
 

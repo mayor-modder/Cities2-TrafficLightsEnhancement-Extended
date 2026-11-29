@@ -1,11 +1,126 @@
 using System;
 using System.IO;
+using System.Reflection;
+using JunctionUI = C2VM.TrafficLightsEnhancement.Systems.UI.UISystem;
+using PanelState = C2VM.TrafficLightsEnhancement.Systems.UI.UISystem.MainPanelState;
 using Xunit;
 
 namespace TrafficLightsEnhancement.Ecs.Tests;
 
 public sealed class UISystemSourceTests
 {
+    [Fact]
+    public void Both_mask_editors_invalidate_history_for_changed_leader_movements()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        Assert.Contains("UpdateEdgeGroupMasks(m_SelectedEntity,", ExtractMethod(ui, "protected void CallUpdateEdgeGroupMask("));
+        Assert.Contains("UpdateEdgeGroupMasks(junctionEntity,", ExtractMethod(ui, "protected void CallUpdateEdgeGroupMaskForJunction"));
+        Assert.Contains("ClearHistoryIfLeaderMovementsChanged(junction,", ExtractMethod(ui, "private void UpdateEdgeGroupMasks"));
+        Assert.Contains("ClearHistoryIfLeaderMovementsChanged(m_SelectedEntity,", ExtractMethod(ui, "protected void CallUpdateSubLaneGroupMask"));
+        string clear = ExtractMethod(ui, "private void ClearHistoryIfLeaderMovementsChanged");
+        Assert.Contains("movementsChanged &&", clear);
+        Assert.Contains("member.m_IsGroupLeader", clear);
+        Assert.Contains("ClearLeaderSignalHistory(member.m_GroupEntity)", clear);
+    }
+
+    [Fact]
+    public void Traffic_groups_panel_counts_only_its_live_member_rows()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        string panel = ExtractMethod(ui, "protected string GetMainPanel");
+        Assert.Contains("trafficGroupSystem.GetLiveGroupMembers(groupEntity)", panel);
+        Assert.Contains("memberCount = sortedMembersList.Count", panel);
+        string groups = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "TrafficGroupSystem.cs"));
+        Assert.Matches(@"m_LiveMemberQuery = GetEntityQuery\(\s*ComponentType.ReadOnly<TrafficGroupMember>\(\),\s*ComponentType.Exclude<Deleted>\(\)", groups);
+        Assert.Contains("GetGroupMembers(groupEntity, m_LiveMemberQuery)", groups);
+    }
+
+    [Fact]
+    public void Rebuilding_map_icons_excludes_junctions_marked_for_deletion()
+    {
+        string overlay = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.Overlay.cs"));
+        string redraw = ExtractMethod(overlay, "public void RedrawIcon");
+        Assert.Matches(@"(?s)GetEntityQuery\([^;]*ComponentType\.Exclude<Deleted>\(\)", redraw);
+    }
+
+    [Fact]
+    public void Deleted_selection_is_discarded_before_saving_or_refreshing_custom_phases()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));
+        string bindings = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        string updates = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "Update", "ModificationUpdateSystem.cs"));
+
+        Assert.Contains("EntityManager.Exists(m_SelectedEntity)", ui);
+        Assert.Contains("!EntityManager.HasComponent<Deleted>(m_SelectedEntity)", ui);
+        Assert.Contains("if (HasLiveSelection)", ExtractMethod(ui, "public void UpdateEntity"));
+        Assert.Matches(@"!m_UISystem\.HasLiveSelection\)\s*\{\s*m_UISystem\.ChangeSelectedEntity\(Entity\.Null\);\s*return;", updates);
+        string panel = ExtractMethod(bindings, "protected string GetMainPanel");
+        Assert.Contains("HasLiveSelection ? m_SelectedEntity : Entity.Null", panel);
+        Assert.Contains("ResolvePanelState(m_MainPanelState, selectedEntity != Entity.Null)", panel);
+        Assert.Contains("else if (panelState == MainPanelState.CustomPhase)", panel);
+        Assert.Contains("state = panelState,", panel);
+    }
+
+    [Theory]
+    [InlineData(PanelState.Main, false, PanelState.Empty)]
+    [InlineData(PanelState.CustomPhase, false, PanelState.Empty)]
+    [InlineData(PanelState.Main, true, PanelState.Main)]
+    [InlineData(PanelState.CustomPhase, true, PanelState.CustomPhase)]
+    [InlineData(PanelState.Empty, false, PanelState.Empty)]
+    [InlineData(PanelState.Hidden, false, PanelState.Hidden)]
+    [InlineData(PanelState.TrafficGroups, false, PanelState.TrafficGroups)]
+    public void Panel_requests_respect_selection_lifetime(PanelState requested, bool live, PanelState expected)
+    {
+        var resolve = typeof(JunctionUI).GetMethod("ResolvePanelState", BindingFlags.Static | BindingFlags.NonPublic);
+        Assert.NotNull(resolve);
+        Assert.Equal(expected, (PanelState)resolve.Invoke(null, new object[] { requested, live }));
+    }
+
+    [Fact]
+    public void Demolition_routes_the_open_panel_through_the_selection_lifetime_check()
+    {
+        string updates = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "Update", "ModificationUpdateSystem.cs"));
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));
+        Assert.Matches(@"!m_UISystem\.HasLiveSelection\)\s*\{\s*m_UISystem\.ChangeSelectedEntity\(Entity\.Null\)", ExtractMethod(updates, "protected override void OnUpdate"));
+        string change = ExtractMethod(ui, "public void ChangeSelectedEntity");
+        Assert.Matches(@"if \(m_MainPanelState != MainPanelState.Hidden\)\s*\{\s*SetMainPanelState\(HasLiveSelection \? MainPanelState.Empty : m_MainPanelState\);", change);
+    }
+
+    [Fact]
+    public void Queued_panel_transition_resolves_actual_state_before_publishing_or_enabling_the_tool()
+    {
+        string ui = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.cs"));
+        string transition = ExtractMethod(ui, "public void SetMainPanelState");
+        int resolve = transition.IndexOf("m_MainPanelState = ResolvePanelState(state, HasLiveSelection)", StringComparison.Ordinal);
+        Assert.InRange(resolve, 0, transition.IndexOf("m_MainPanelBinding.Update()", StringComparison.Ordinal) - 1);
+        Assert.Matches(@"else if \(m_MainPanelState == MainPanelState.Empty\)\s*\{\s*m_ToolSystem.Enable\(\)", transition);
+    }
+
+    [Theory]
+    [InlineData("protected void CallApplyPhaseTemplate", "PhaseTemplates.ApplyTemplate(")]
+    [InlineData("protected void CallApplyUserPreset", "phaseBuffer[i] = phase;")]
+    [InlineData("protected void CallSwapCustomPhase", "CustomPhaseUtils.SwapBit(subLaneGroupMaskBuffer, value.index1, value.index2)")]
+    [InlineData("protected void CallRemoveCustomPhase", "customPhaseDataBuffer.RemoveAt(value.index)")]
+    [InlineData("protected void CallAddCustomPhase", "customPhaseDataBuffer.Add(new CustomPhaseData())")]
+    public void Changing_phase_boundaries_refreshes_the_group_cycle_before_the_panel(string signature, string write)
+    {
+        string source = File.ReadAllText(GetRepoPath("TrafficLightsEnhancement", "Systems", "UI", "UISystem.UIBIndings.cs"));
+        string method = ExtractMethod(source, signature);
+        int writeIndex = method.IndexOf(write, StringComparison.Ordinal);
+        bool changesCount = signature.Contains("CallAddCustomPhase") || signature.Contains("CallRemoveCustomPhase");
+        string cycleCall = changesCount ? "RecalculateGroupCycleForJunction(m_SelectedEntity, phaseCountChanged: true)"
+            : signature.Contains("CallSwapCustomPhase") ? "RefreshGroupPhaseOffsets(m_SelectedEntity)"
+            : "RecalculateGroupCycleForJunction(m_SelectedEntity)";
+        int cycleIndex = method.IndexOf(cycleCall, StringComparison.Ordinal);
+        int refreshIndex = method.IndexOf("m_MainPanelBinding", StringComparison.Ordinal);
+        Assert.True(writeIndex >= 0 && writeIndex < cycleIndex && cycleIndex < refreshIndex);
+        string refresh = ExtractMethod(source, "private void RecalculateGroupCycleForJunction");
+        Assert.Contains("TryGetComponent<TrafficGroupMember>(junction", refresh);
+        Assert.Contains("if (member.m_IsGroupLeader)", refresh);
+        Assert.Contains("RefreshFollowerPhaseTiming(junction", refresh);
+        Assert.Contains("RecalculateGroupCycleLength(member.m_GroupEntity, leaderMovementsChanged: phaseCountChanged)", refresh);
+    }
+
     [Fact]
     public void ChangeSelectedEntity_assigns_entity_and_custom_lights_before_updating_bindings()
     {

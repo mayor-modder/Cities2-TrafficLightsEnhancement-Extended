@@ -37,6 +37,9 @@ public partial class UISystem: ExtendedUISystemBase
     public MainPanelState m_MainPanelState { get; private set; }
     
     public Entity m_SelectedEntity { get; private set; }
+    internal bool HasLiveSelection => m_SelectedEntity != Entity.Null
+        && EntityManager.Exists(m_SelectedEntity)
+        && !EntityManager.HasComponent<Deleted>(m_SelectedEntity);
 
     private bool m_IsAddingMember = false;
     private Entity m_TargetGroupForMember = Entity.Null;
@@ -186,6 +189,15 @@ public partial class UISystem: ExtendedUISystemBase
             && Mod.m_Setting.m_ShowTransitSignalPriorityDiagnostics;
     }
 
+    private static MainPanelState ResolvePanelState(MainPanelState state, bool hasLiveSelection)
+    {
+        if (!hasLiveSelection && state is MainPanelState.Main or MainPanelState.CustomPhase)
+        {
+            return MainPanelState.Empty;
+        }
+        return state;
+    }
+
     public void SetMainPanelState(MainPanelState state)
     {
         
@@ -195,7 +207,7 @@ public partial class UISystem: ExtendedUISystemBase
         }
         
         UpdateEntity();
-        m_MainPanelState = state;
+        m_MainPanelState = ResolvePanelState(state, HasLiveSelection);
         m_MainPanelBinding.Update();
         RedrawIcon();
         UpdateManualSignalGroup(0);
@@ -299,7 +311,7 @@ public partial class UISystem: ExtendedUISystemBase
 
     public void UpdateEntity(bool keepTimer = true, bool addUpdated = true)
     {
-        if (m_SelectedEntity != Entity.Null)
+        if (HasLiveSelection)
         {
             if (!EntityManager.HasComponent<CustomTrafficLights>(m_SelectedEntity))
             {
@@ -434,9 +446,10 @@ public partial class UISystem: ExtendedUISystemBase
             }
             else
             {
+                // After demolition the group list can stay open. ResolvePanelState handles junction-only editors.
                 if (m_MainPanelState != MainPanelState.Hidden)
                 {
-                    SetMainPanelState(MainPanelState.Empty);
+                    SetMainPanelState(HasLiveSelection ? MainPanelState.Empty : m_MainPanelState);
                 }
                 m_TspDiagnosticsSelectedEntity = Entity.Null;
                 m_SelectedEntity = entity;
