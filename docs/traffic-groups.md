@@ -152,10 +152,19 @@ path, but it now requires the same complete physical movement map. When green
 wave is disabled, that path translates the stored leader phase before copying
 state and timers.
 
-When green wave is enabled, followers use offset-based timing instead of direct
-lockstep copying. The leader phase is translated to the equivalent local
-movement first; signal delays and phase offsets then stagger member cycle
-positions while staying tied to the leader's cycle.
+For a custom-phase green wave, the controller records the leader's current
+phase, pending phase, transition state and timers at each signal update. A
+follower replays the sample from its travel delay in controller ticks, mapping
+both movements to its own junction. A positive delay includes every elapsed
+controller tick, including clearance. For a negative advance the follower uses
+the last measured interval between starts of a recurring leader movement. The
+group tracks each movement separately so skipped phases can drop out. This
+reproduces an advance exactly for a repeating cycle. With adaptive timing it
+uses the previous cycle as an estimate. Until the required history is available
+after loading or editing the leader, the follower uses its calculated phase offset.
+When a new delay or the first available sample calls for an incompatible green,
+the follower clears its current movement before joining the new sequence.
+Vanilla and predefined leaders use the offset calculation throughout.
 
 ## Green-Wave Timing
 
@@ -163,22 +172,28 @@ Verified from code and tests: green-wave cycle wrapping and phase-offset math
 are centralized in `TrafficGroupTimingPolicy`. That helper intentionally keeps
 traffic-group phase numbers one-based when talking to `TrafficLights`, while
 enhanced green-wave offsets remain zero-based because they are later added to a
-zero-based phase index. Negative enhanced offsets preserve C# remainder
-semantics from the inherited inline implementation. Runtime paths translate
-the physical movement, then wrap zero-based offsets before converting them to
-signal groups. Current phase is required, while next phase is optional: zero
+zero-based phase index. With a custom-phase leader, timing wraps the arrival into the leader's
+cycle and finds its phase using cumulative maximum durations. An arrival
+exactly at a phase end belongs to the next phase. Negative arrivals use the
+equivalent signed offset. Runtime paths step backward through the leader's
+sequence for a positive travel delay, then translate that movement through the follower's physical map.
+Follower-only movements stay outside the coordinated sequence. Current phase is required, while next phase is optional: zero
 remains zero to mean that no next phase is pending.
 
-`CalculateGreenWaveTiming(...)` is the simple distance-based path:
+`CalculateGreenWaveTiming(...)` refreshes each follower from its stored signal
+delay. For vanilla and predefined leaders, a placeholder phase buffer supplies
+the cycle length. Timing divides that cycle evenly across the phases shared by
+the leader and follower. Vanilla and predefined followers use their live signal-group count.
+Changing a custom follower's phase count recalculates its offset from its stored
+delay. When the buffer supplies no usable cycle length, timing uses the stored
+delay as the offset, or a distance-based estimate when that delay is zero.
 
-- skips invalid groups, disabled green wave, and missing leaders
-- sets the leader member's cycle timer to `0`
-- measures each member's distance from the leader node
-- uses explicit `TrafficGroupMember.m_SignalDelay` when present
-- otherwise rounds `distance / group.m_GreenWaveSpeed + group.m_GreenWaveOffset`
-  into a delay/offset
-- stores distance, phase offset, and wrapped member cycle position on the
-  member component
+Adding a follower initializes its timing from its distance to the leader.
+Reordering the leader's phases refreshes follower offsets using the new phase
+order and their existing signal delays, preserving the group's clock length.
+Changing a leader's pattern or rebuilding a follower's live signal groups also
+refreshes the offset. Changing the cycle length wraps the
+group clock into the new cycle before refreshing follower positions.
 
 `CalculateEnhancedGreenWaveTiming(...)` is the custom-phase-aware path:
 
@@ -188,7 +203,8 @@ remains zero to mean that no next phase is pending.
   custom cycle length
 - computes the configured main phase's start time inside the leader cycle
 - converts arrival time into a zero-based member phase offset
-- wraps the member cycle position against the leader cycle length
+- wraps the member cycle position against the group clock's cycle length,
+  including after a merge sets it to a different value from the leader's cycle
 
 `ApplyCoordination(...)` is narrower than its name suggests. In green-wave mode
 it refreshes each follower's `m_MemberCycleTimer` from the group cycle timer and

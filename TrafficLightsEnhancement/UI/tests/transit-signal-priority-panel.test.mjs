@@ -175,7 +175,7 @@ test("selected-junction diagnostics are gated by a general TLE mod option", asyn
   assert.match(settings, /public\s+bool\s+m_ShowTransitSignalPriorityDiagnostics\s*\{\s*get;\s*set;\s*\}/);
   assert.match(settings, /m_ShowTransitSignalPriorityDiagnostics\s*=\s*false/);
   assert.match(uiBindings, /bool\s+showTransitSignalPriorityDiagnostics\s*=\s*Mod\.m_Setting\s*!=\s*null\s*&&\s*Mod\.m_Setting\.m_ShowTransitSignalPriorityDiagnostics/);
-  assert.match(uiBindings, /showTransitSignalPriorityDiagnostics\s*\?\s*GetTransitSignalPriorityDiagnostics\(m_SelectedEntity,\s*tspSettings,\s*selectedJunction\)/);
+  assert.match(uiBindings, /showTransitSignalPriorityDiagnostics\s*\?\s*GetTransitSignalPriorityDiagnostics\(selectedEntity,\s*tspSettings,\s*selectedJunction\)/);
   assert.match(uiBindings, /diagnostics\s*=\s*tspDiagnostics/);
   assert.match(uiSystem, /ShouldRefreshMainPanelForDiagnostics\(\)/);
   assert.match(uiSystem, /m_MainPanelState\s*==\s*MainPanelState\.Main/);
@@ -595,7 +595,7 @@ test("backend writes selected transit signal priority diagnostics to a trace fil
 test("backend derives selected junction panel and diagnostics from a shared snapshot", async () => {
   const uiBindings = await repoSource("Systems/UI/UISystem.UIBIndings.cs");
   const mainPanelStart = uiBindings.indexOf("protected string GetMainPanel()");
-  const mainPanelEnd = uiBindings.indexOf("else if (m_MainPanelState == MainPanelState.CustomPhase)", mainPanelStart);
+  const mainPanelEnd = uiBindings.indexOf("else if (panelState == MainPanelState.CustomPhase)", mainPanelStart);
   const mainPanelSource = uiBindings.slice(mainPanelStart, mainPanelEnd);
   const traceStart = uiBindings.indexOf("private void WriteTspDiagnosticsTraceEvent");
   const traceEnd = uiBindings.indexOf("private object GetTspSignalConfigurationTrace", traceStart);
@@ -606,7 +606,7 @@ test("backend derives selected junction panel and diagnostics from a shared snap
   assert.notEqual(traceStart, -1);
   assert.notEqual(traceEnd, -1);
   assert.match(uiBindings, /private\s+SelectedJunctionDiagnosticsSnapshot\s+GetSelectedJunctionDiagnosticsSnapshot/);
-  assert.match(mainPanelSource, /SelectedJunctionDiagnosticsSnapshot\s+selectedJunction\s*=\s*GetSelectedJunctionDiagnosticsSnapshot\(\s*m_SelectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
+  assert.match(mainPanelSource, /SelectedJunctionDiagnosticsSnapshot\s+selectedJunction\s*=\s*GetSelectedJunctionDiagnosticsSnapshot\(\s*selectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
   assert.match(traceSource, /selectedJunction\s*=\s*selectedJunction\.ToTraceObject\(\)/);
 });
 
@@ -669,14 +669,14 @@ test("backend distinguishes selected junction option support from current visibi
 test("backend only builds per-edge selected junction trace details when diagnostics are enabled", async () => {
   const uiBindings = await repoSource("Systems/UI/UISystem.UIBIndings.cs");
   const mainPanelStart = uiBindings.indexOf("protected string GetMainPanel()");
-  const mainPanelEnd = uiBindings.indexOf("else if (m_MainPanelState == MainPanelState.CustomPhase)", mainPanelStart);
+  const mainPanelEnd = uiBindings.indexOf("else if (panelState == MainPanelState.CustomPhase)", mainPanelStart);
   const mainPanelSource = uiBindings.slice(mainPanelStart, mainPanelEnd);
   const snapshotStart = uiBindings.indexOf("private SelectedJunctionDiagnosticsSnapshot GetSelectedJunctionDiagnosticsSnapshot");
   const snapshotEnd = uiBindings.indexOf("private List<SelectedJunctionPatternSnapshot> GetAvailablePatternSnapshots", snapshotStart);
   const snapshotSource = uiBindings.slice(snapshotStart, snapshotEnd);
 
   assert.match(mainPanelSource, /bool\s+showTransitSignalPriorityDiagnostics\s*=\s*Mod\.m_Setting\s*!=\s*null\s*&&\s*Mod\.m_Setting\.m_ShowTransitSignalPriorityDiagnostics/);
-  assert.match(mainPanelSource, /GetSelectedJunctionDiagnosticsSnapshot\(\s*m_SelectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
+  assert.match(mainPanelSource, /GetSelectedJunctionDiagnosticsSnapshot\(\s*selectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
   assert.match(snapshotSource, /bool\s+includeDiagnosticsDetails/);
   assert.match(snapshotSource, /EdgeSummaries\s*=\s*includeDiagnosticsDetails\s*\?\s*GetSelectedJunctionEdgeSummaries\(edgeInfoArray\)\s*:\s*\[\]/);
 });

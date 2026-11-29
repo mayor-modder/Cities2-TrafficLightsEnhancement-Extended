@@ -507,22 +507,26 @@ public partial class UISystem
         ArrayList phasesArray = null;
         ArrayList groupsArray = null;
 
-        if (m_MainPanelState == MainPanelState.Main && m_SelectedEntity != Entity.Null)
+        // A binding refresh can precede the modification update that clears a demolished junction.
+        var selectedEntity = HasLiveSelection ? m_SelectedEntity : Entity.Null;
+        var panelState = ResolvePanelState(m_MainPanelState, selectedEntity != Entity.Null);
+
+        if (panelState == MainPanelState.Main)
         {
-            bool isGroupMember = EntityManager.HasComponent<TrafficGroupMember>(m_SelectedEntity);
+            bool isGroupMember = EntityManager.HasComponent<TrafficGroupMember>(selectedEntity);
             bool isCustomPhaseMode = m_CustomTrafficLights.GetPatternOnly() == CustomTrafficLights.Patterns.CustomPhase;
             uint selectedPattern = (uint)m_CustomTrafficLights.GetPattern();
 
-            TransitSignalPrioritySettings tspSettings = EntityManager.HasComponent<TransitSignalPrioritySettings>(m_SelectedEntity)
-                ? EntityManager.GetComponentData<TransitSignalPrioritySettings>(m_SelectedEntity)
+            TransitSignalPrioritySettings tspSettings = EntityManager.HasComponent<TransitSignalPrioritySettings>(selectedEntity)
+                ? EntityManager.GetComponentData<TransitSignalPrioritySettings>(selectedEntity)
                 : TransitSignalPrioritySettings.CreateDefault();
             bool showTransitSignalPriorityDiagnostics = Mod.m_Setting != null && Mod.m_Setting.m_ShowTransitSignalPriorityDiagnostics;
             SelectedJunctionDiagnosticsSnapshot selectedJunction = GetSelectedJunctionDiagnosticsSnapshot(
-                m_SelectedEntity,
+                selectedEntity,
                 tspSettings,
                 showTransitSignalPriorityDiagnostics);
             object tspDiagnostics = showTransitSignalPriorityDiagnostics
-                ? GetTransitSignalPriorityDiagnostics(m_SelectedEntity, tspSettings, selectedJunction)
+                ? GetTransitSignalPriorityDiagnostics(selectedEntity, tspSettings, selectedJunction)
                 : null;
 
             var options = new ArrayList();
@@ -550,7 +554,7 @@ public partial class UISystem
                 showOptions = selectedJunction.ExtraOptionsVisible,
                 showPedestrianDuration = selectedJunction.PedestrianDurationAdjustment.IsVisible,
                 pedestrianDurationMultiplier = m_CustomTrafficLights.m_PedestrianPhaseDurationMultiplier,
-                hasLaneDirectionTool = EntityManager.HasBuffer<C2VM.CommonLibraries.LaneSystem.CustomLaneDirection>(m_SelectedEntity),
+                hasLaneDirectionTool = EntityManager.HasBuffer<C2VM.CommonLibraries.LaneSystem.CustomLaneDirection>(selectedEntity),
                 hasUnsavedChanges = m_ShowNotificationUnsaved,
                 isCustomPhaseMode,
                 transitSignalPriority = new
@@ -573,15 +577,15 @@ public partial class UISystem
                 }
             };
         }
-        else if (m_MainPanelState == MainPanelState.CustomPhase)
+        else if (panelState == MainPanelState.CustomPhase)
         {
             DynamicBuffer<CustomPhaseData> customPhaseDataBuffer;
-            if (!EntityManager.TryGetBuffer(m_SelectedEntity, true, out customPhaseDataBuffer))
+            if (!EntityManager.TryGetBuffer(selectedEntity, true, out customPhaseDataBuffer))
             {
-                customPhaseDataBuffer = EntityManager.AddBuffer<CustomPhaseData>(m_SelectedEntity);
+                customPhaseDataBuffer = EntityManager.AddBuffer<CustomPhaseData>(selectedEntity);
             }
-            EntityManager.TryGetComponent(m_SelectedEntity, out TrafficLights trafficLights);
-            EntityManager.TryGetComponent(m_SelectedEntity, out CustomTrafficLights customTrafficLights);
+            EntityManager.TryGetComponent(selectedEntity, out TrafficLights trafficLights);
+            EntityManager.TryGetComponent(selectedEntity, out CustomTrafficLights customTrafficLights);
 
             bool isCoordinatedFollower = false;
             Entity leaderEntity = Entity.Null;
@@ -589,7 +593,7 @@ public partial class UISystem
             CustomTrafficLights leaderCustomTrafficLights = default;
             bool hasLeaderData = false;
 
-            if (EntityManager.TryGetComponent(m_SelectedEntity, out TrafficGroupMember member))
+            if (EntityManager.TryGetComponent(selectedEntity, out TrafficGroupMember member))
             {
                 if (!member.m_IsGroupLeader && member.m_GroupEntity != Unity.Entities.Entity.Null)
                 {
@@ -658,11 +662,11 @@ public partial class UISystem
                     waitFlowBalance = sourcePhaseData.m_WaitFlowBalance,
                     trafficLightMode = sourceCustomTrafficLights.GetMode() == CustomTrafficLights.TrafficMode.FixedTimed ? 1 : 0,
                     smartPhaseSelection = (sourceCustomTrafficLights.GetOptions() & CustomTrafficLights.TrafficOptions.SmartPhaseSelection) != 0,
-                    carActive = IsTrafficTypeActive(m_SelectedEntity, i, "car"),
-                    publicCarActive = IsTrafficTypeActive(m_SelectedEntity, i, "publicCar"),
-                    trackActive = IsTrafficTypeActive(m_SelectedEntity, i, "track"),
-                    pedestrianActive = IsTrafficTypeActive(m_SelectedEntity, i, "pedestrian"),
-                    bicycleActive = IsTrafficTypeActive(m_SelectedEntity, i, "bicycle"),
+                    carActive = IsTrafficTypeActive(selectedEntity, i, "car"),
+                    publicCarActive = IsTrafficTypeActive(selectedEntity, i, "publicCar"),
+                    trackActive = IsTrafficTypeActive(selectedEntity, i, "track"),
+                    pedestrianActive = IsTrafficTypeActive(selectedEntity, i, "pedestrian"),
+                    bicycleActive = IsTrafficTypeActive(selectedEntity, i, "bicycle"),
                     hasSignalDelays = true,
                     carOpenDelay = customPhaseDataBuffer[i].m_CarOpenDelay,
                     carCloseDelay = customPhaseDataBuffer[i].m_CarCloseDelay,
@@ -685,11 +689,11 @@ public partial class UISystem
                 });
             }
         }
-        else if (m_MainPanelState == MainPanelState.TrafficGroups)
+        else if (panelState == MainPanelState.TrafficGroups)
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
             var allGroups = trafficGroupSystem.GetAllGroups();
-            Entity currentJunctionGroup = trafficGroupSystem.GetJunctionGroup(m_SelectedEntity);
+            Entity currentJunctionGroup = trafficGroupSystem.GetJunctionGroup(selectedEntity);
             
             foreach (var groupEntity in allGroups)
             {
@@ -697,7 +701,6 @@ public partial class UISystem
                 {
                     var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
                     string groupName = trafficGroupSystem.GetGroupName(groupEntity);
-                    int memberCount = trafficGroupSystem.GetGroupMemberCount(groupEntity);
                     
                     Entity leaderEntity = Entity.Null;
                     float distanceToLeader = 0f;
@@ -705,9 +708,8 @@ public partial class UISystem
                     int signalDelay = 0;
                     bool isCurrentJunctionLeader = false;
                     
-                    if (groupEntity == currentJunctionGroup && m_SelectedEntity != Entity.Null && EntityManager.HasComponent<TrafficGroupMember>(m_SelectedEntity))
+                    if (groupEntity == currentJunctionGroup && EntityManager.TryGetComponent<TrafficGroupMember>(selectedEntity, out var currentMember))
                     {
-                        var currentMember = EntityManager.GetComponentData<TrafficGroupMember>(m_SelectedEntity);
                         leaderEntity = currentMember.m_LeaderEntity;
                         distanceToLeader = currentMember.m_DistanceToLeader;
                         phaseOffset = currentMember.m_PhaseOffset;
@@ -717,7 +719,7 @@ public partial class UISystem
                     
                     var membersList = new ArrayList();
                     var leaderMembersList = new ArrayList();
-                    var groupMembers = trafficGroupSystem.GetGroupMembers(groupEntity);
+                    var groupMembers = trafficGroupSystem.GetLiveGroupMembers(groupEntity);
                     foreach (var memberEntity in groupMembers)
                     {
                         if (EntityManager.HasComponent<TrafficGroupMember>(memberEntity))
@@ -789,7 +791,7 @@ public partial class UISystem
                                 distanceToLeader = memberData.m_DistanceToLeader,
                                 phaseOffset = memberData.m_PhaseOffset,
                                 signalDelay = memberData.m_SignalDelay,
-                                isCurrentJunction = memberEntity == m_SelectedEntity,
+                                isCurrentJunction = memberEntity == selectedEntity,
                                 phases = phases,
                                 phaseCount = phases.Count,
                                 currentPattern = currentPattern,
@@ -825,7 +827,7 @@ public partial class UISystem
                         groupIndex = groupEntity.Index,
                         groupVersion = groupEntity.Version,
                         name = groupName,
-                        memberCount = memberCount,
+                        memberCount = sortedMembersList.Count,
                         isCoordinated = group.m_IsCoordinated,
                         isCurrentJunctionInGroup = groupEntity == currentJunctionGroup,
                         greenWaveEnabled = group.m_GreenWaveEnabled,
@@ -833,8 +835,8 @@ public partial class UISystem
                         greenWaveOffset = group.m_GreenWaveOffset,
                         leaderIndex = leaderEntity.Index,
                         leaderVersion = leaderEntity.Version,
-                        currentJunctionIndex = m_SelectedEntity.Index,
-                        currentJunctionVersion = m_SelectedEntity.Version,
+                        currentJunctionIndex = selectedEntity.Index,
+                        currentJunctionVersion = selectedEntity.Version,
                         distanceToLeader = distanceToLeader,
                         phaseOffset = phaseOffset,
                         signalDelay = signalDelay,
@@ -847,7 +849,7 @@ public partial class UISystem
             }
             allGroups.Dispose();
         }
-        else if (m_MainPanelState == MainPanelState.Empty)
+        else if (panelState == MainPanelState.Empty)
         {
             if (m_IsAddingMember)
             {
@@ -866,10 +868,10 @@ public partial class UISystem
             title = Mod.IsBeta() ? "TLE Beta" : "Traffic Lights Enhancement",
             image = "Media/Game/Icons/TrafficLights.svg",
             position = m_MainPanelPosition,
-            showPanel = m_MainPanelState != MainPanelState.Hidden,
+            showPanel = panelState != MainPanelState.Hidden,
             showFloatingButton = true,
-            state = m_MainPanelState,
-            selectedEntity = new { index = m_SelectedEntity.Index, version = m_SelectedEntity.Version },
+            state = panelState,
+            selectedEntity = new { index = selectedEntity.Index, version = selectedEntity.Version },
             mainData,
             emptyData,
             customPhaseHeader,
@@ -922,6 +924,10 @@ public partial class UISystem
 
     protected void SetPattern(uint rawPatternValue)
     {
+        if (!HasLiveSelection)
+        {
+            return;
+        }
         if (EntityManager.HasComponent<TrafficGroupMember>(m_SelectedEntity))
         {
             rawPatternValue = (uint)CustomTrafficLights.Patterns.CustomPhase;
@@ -930,6 +936,7 @@ public partial class UISystem
         var selectedPattern = (CustomTrafficLights.Patterns)rawPatternValue;
         bool isCustomPhasePattern = (selectedPattern & (CustomTrafficLights.Patterns)0xFFFF) == CustomTrafficLights.Patterns.CustomPhase;
         
+        var previousPattern = m_CustomTrafficLights.GetPatternOnly();
         m_CustomTrafficLights.SetPattern(selectedPattern);
         if (m_CustomTrafficLights.GetPattern() != CustomTrafficLights.Patterns.Vanilla)
         {
@@ -979,6 +986,10 @@ public partial class UISystem
                 var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
                 trafficGroupSystem.PropagatePatternToMembers(member.m_GroupEntity, m_CustomTrafficLights.GetPattern());
             }
+            if (previousPattern != m_CustomTrafficLights.GetPatternOnly())
+            {
+                RefreshGroupPhaseOffsets(m_SelectedEntity);
+            }
         }
         
         m_MainPanelBinding.Update();
@@ -1020,7 +1031,7 @@ public partial class UISystem
 
     private void ToggleTransitSignalPrioritySource(bool enabled, bool allowTrackRequests)
     {
-        if (m_SelectedEntity == Entity.Null || !EntityManager.Exists(m_SelectedEntity))
+        if (!HasLiveSelection)
         {
             return;
         }
@@ -2421,7 +2432,7 @@ public partial class UISystem
 
     protected void ResetLaneDirectionTool()
     {
-        if (m_SelectedEntity != Entity.Null)
+        if (HasLiveSelection)
         {
             EntityManager.RemoveComponent<CommonLibraries.LaneSystem.CustomLaneDirection>(m_SelectedEntity);
             m_MainPanelBinding.Update();
@@ -2430,7 +2441,7 @@ public partial class UISystem
 
     protected void CallAddCustomPhase(string input)
     {
-        if (!m_SelectedEntity.Equals(Entity.Null))
+        if (HasLiveSelection)
         {
             DynamicBuffer<CustomPhaseData> customPhaseDataBuffer;
             if (!EntityManager.TryGetBuffer(m_SelectedEntity, false, out customPhaseDataBuffer))
@@ -2438,6 +2449,7 @@ public partial class UISystem
                 customPhaseDataBuffer = EntityManager.AddBuffer<CustomPhaseData>(m_SelectedEntity);
             }
             customPhaseDataBuffer.Add(new CustomPhaseData());
+            RecalculateGroupCycleForJunction(m_SelectedEntity, phaseCountChanged: true);
             UpdateActiveEditingCustomPhaseIndex(customPhaseDataBuffer.Length - 1);
             m_MainPanelBinding.Update();
             UpdateEdgeInfo(m_SelectedEntity);
@@ -2449,7 +2461,7 @@ public partial class UISystem
     {
         var definition = new { index = 0 };
         var value = JsonConvert.DeserializeAnonymousType(input, definition);
-        if (!m_SelectedEntity.Equals(Entity.Null))
+        if (HasLiveSelection)
         {
             DynamicBuffer<CustomPhaseData> customPhaseDataBuffer;
             if (!EntityManager.TryGetBuffer(m_SelectedEntity, false, out customPhaseDataBuffer))
@@ -2474,6 +2486,7 @@ public partial class UISystem
                 CustomPhaseUtils.SwapBit(edgeGroupMaskBuffer, i, i + 1);
             }
 
+            RecalculateGroupCycleForJunction(m_SelectedEntity, phaseCountChanged: true);
             if (m_ActiveEditingCustomPhaseIndexBinding.Value >= customPhaseDataBuffer.Length)
             {
                 UpdateActiveEditingCustomPhaseIndex(customPhaseDataBuffer.Length - 1);
@@ -2490,7 +2503,7 @@ public partial class UISystem
     {
         var definition = new { index1 = 0, index2 = 0 };
         var value = JsonConvert.DeserializeAnonymousType(input, definition);
-        if (!m_SelectedEntity.Equals(Entity.Null))
+        if (HasLiveSelection)
         {
             DynamicBuffer<CustomPhaseData> customPhaseDataBuffer;
             if (!EntityManager.TryGetBuffer(m_SelectedEntity, false, out customPhaseDataBuffer))
@@ -2513,6 +2526,7 @@ public partial class UISystem
             }
             CustomPhaseUtils.SwapBit(subLaneGroupMaskBuffer, value.index1, value.index2);
 
+            RefreshGroupPhaseOffsets(m_SelectedEntity);
             UpdateActiveEditingCustomPhaseIndex(value.index2);
             m_MainPanelBinding.Update();
             UpdateEdgeInfo(m_SelectedEntity);
@@ -2545,25 +2559,34 @@ public partial class UISystem
 
     protected void CallUpdateEdgeGroupMask(string input)
     {
-        if (m_SelectedEntity.Equals(Entity.Null))
+        if (!HasLiveSelection)
         {
             return;
         }
 
         EdgeGroupMask[] groupMaskArray = JsonConvert.DeserializeObject<EdgeGroupMask[]>(input);
+        UpdateEdgeGroupMasks(m_SelectedEntity, groupMaskArray);
+        UpdateEdgeInfo(m_SelectedEntity);
+        UpdateEntity();
+    }
+
+    private void UpdateEdgeGroupMasks(Entity junction, EdgeGroupMask[] groupMaskArray)
+    {
         DynamicBuffer<EdgeGroupMask> groupMaskBuffer;
-        if (EntityManager.HasBuffer<EdgeGroupMask>(m_SelectedEntity))
+        if (EntityManager.HasBuffer<EdgeGroupMask>(junction))
         {
-            groupMaskBuffer = EntityManager.GetBuffer<EdgeGroupMask>(m_SelectedEntity, false);
+            groupMaskBuffer = EntityManager.GetBuffer<EdgeGroupMask>(junction, false);
         }
         else
         {
-            groupMaskBuffer = EntityManager.AddBuffer<EdgeGroupMask>(m_SelectedEntity);
+            groupMaskBuffer = EntityManager.AddBuffer<EdgeGroupMask>(junction);
         }
 
+        bool movementsChanged = false;
         foreach (var newValue in groupMaskArray)
         {
             int index = CustomPhaseUtils.TryGet(groupMaskBuffer, newValue, out EdgeGroupMask oldValue);
+            movementsChanged |= !oldValue.HasSameMovements(newValue);
             if (index >= 0)
             {
                 groupMaskBuffer[index] = new EdgeGroupMask(oldValue, newValue);
@@ -2574,13 +2597,12 @@ public partial class UISystem
             }
         }
 
-        UpdateEdgeInfo(m_SelectedEntity);
-        UpdateEntity();
+        ClearHistoryIfLeaderMovementsChanged(junction, movementsChanged);
     }
 
     protected void CallUpdateSubLaneGroupMask(string input)
     {
-        if (m_SelectedEntity.Equals(Entity.Null))
+        if (!HasLiveSelection)
         {
             return;
         }
@@ -2596,9 +2618,11 @@ public partial class UISystem
             groupMaskBuffer = EntityManager.AddBuffer<SubLaneGroupMask>(m_SelectedEntity);
         }
 
+        bool movementsChanged = false;
         foreach (var newValue in groupMaskArray)
         {
             int index = CustomPhaseUtils.TryGet(groupMaskBuffer, newValue, out SubLaneGroupMask oldValue);
+            movementsChanged |= !oldValue.HasSameMovements(newValue);
             if (index >= 0)
             {
                 groupMaskBuffer[index] = new SubLaneGroupMask(oldValue, newValue);
@@ -2609,6 +2633,7 @@ public partial class UISystem
             }
         }
 
+        ClearHistoryIfLeaderMovementsChanged(m_SelectedEntity, movementsChanged);
         UpdateEdgeInfo(m_SelectedEntity);
         UpdateEntity();
     }
@@ -2616,7 +2641,7 @@ public partial class UISystem
     protected void CallUpdateCustomPhaseData(string jsonString)
     {
         var input = JsonConvert.DeserializeObject<UITypes.UpdateCustomPhaseData>(jsonString);
-        if (!m_SelectedEntity.Equals(Entity.Null))
+        if (HasLiveSelection)
         {
             if (input.key == "TrafficLightMode")
             {
@@ -2669,15 +2694,7 @@ public partial class UISystem
 
             if (input.key == "MaximumDuration" || input.key == "MinimumDuration")
             {
-                if (EntityManager.HasComponent<TrafficGroupMember>(m_SelectedEntity))
-                {
-                    var member = EntityManager.GetComponentData<TrafficGroupMember>(m_SelectedEntity);
-                    if (member.m_GroupEntity != Entity.Null)
-                    {
-                        var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
-                        trafficGroupSystem.RecalculateGroupCycleLength(member.m_GroupEntity);
-                    }
-                }
+                RecalculateGroupCycleForJunction(m_SelectedEntity);
             }
 
             m_MainPanelBinding.Update();
@@ -2694,7 +2711,7 @@ public partial class UISystem
         var definition = new { edgeIndex = 0, edgeVersion = 0, phaseIndex = 0, laneType = "", direction = "", openDelay = 0, closeDelay = 0 };
         var input = JsonConvert.DeserializeAnonymousType(parsedKey.key, definition);
         
-        if (m_SelectedEntity.Equals(Entity.Null))
+        if (!HasLiveSelection)
         {
             return;
         }
@@ -2760,7 +2777,7 @@ public partial class UISystem
         var definition = new { edgeIndex = 0, edgeVersion = 0, phaseIndex = 0, field = "" };
         var input = JsonConvert.DeserializeAnonymousType(parsedKey.key, definition);
         
-        if (m_SelectedEntity.Equals(Entity.Null))
+        if (!HasLiveSelection)
         {
             return;
         }
@@ -2797,7 +2814,7 @@ public partial class UISystem
     protected void CallApplyPhaseTemplate(string jsonString)
     {
         var input = JsonConvert.DeserializeAnonymousType(jsonString, new { templateId = 0 });
-        if (m_SelectedEntity.Equals(Entity.Null))
+        if (!HasLiveSelection)
         {
             return;
         }
@@ -2809,8 +2826,53 @@ public partial class UISystem
 
         PhaseTemplates.ApplyTemplate(phaseBuffer, (PhaseTemplate)input.templateId);
 
+        RecalculateGroupCycleForJunction(m_SelectedEntity);
         m_MainPanelBinding.Update();
         UpdateEntity(addUpdated: false);
+    }
+
+    private void ClearHistoryIfLeaderMovementsChanged(Entity junction, bool movementsChanged)
+    {
+        if (movementsChanged && EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member)
+            && member.m_IsGroupLeader && member.m_GroupEntity != Entity.Null)
+        {
+            World.GetOrCreateSystemManaged<TrafficGroupSystem>().ClearLeaderSignalHistory(member.m_GroupEntity);
+        }
+    }
+
+    private void RefreshGroupPhaseOffsets(Entity junction)
+    {
+        if (!EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member))
+        {
+            return;
+        }
+        var groups = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
+        if (member.m_IsGroupLeader)
+        {
+            groups.RefreshLeaderPhaseOffsets(member.m_GroupEntity);
+        }
+        else
+        {
+            groups.RefreshFollowerPhaseTiming(junction, member);
+        }
+    }
+
+    private void RecalculateGroupCycleForJunction(Entity junction, bool phaseCountChanged = false)
+    {
+        if (!EntityManager.TryGetComponent<TrafficGroupMember>(junction, out var member)
+            || member.m_GroupEntity == Entity.Null)
+        {
+            return;
+        }
+        var groups = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
+        if (member.m_IsGroupLeader)
+        {
+            groups.RecalculateGroupCycleLength(member.m_GroupEntity, leaderMovementsChanged: phaseCountChanged);
+        }
+        else if (phaseCountChanged)
+        {
+            groups.RefreshFollowerPhaseTiming(junction, member);
+        }
     }
 
     protected void CallKeyPress(string value)
@@ -2877,7 +2939,7 @@ public partial class UISystem
 
     protected void UpdateManualSignalGroup(int group)
     {
-        if (m_SelectedEntity != Entity.Null)
+        if (HasLiveSelection)
         {
             m_CustomTrafficLights.m_ManualSignalGroup = (byte)group;
             if (group > 0 && EntityManager.TryGetComponent<TrafficLights>(m_SelectedEntity, out var trafficLights))
@@ -3173,7 +3235,7 @@ public partial class UISystem
         if (groupEntity != Entity.Null && EntityManager.HasComponent<TrafficGroup>(groupEntity))
         {
             var group = EntityManager.GetComponentData<TrafficGroup>(groupEntity);
-            group.m_CycleLength = (float)data.value;
+            group.SetCycleLength((float)data.value);
             EntityManager.SetComponentData(groupEntity, group);
             m_MainPanelBinding.Update();
         }
@@ -3188,7 +3250,7 @@ public partial class UISystem
         if (groupEntity != Entity.Null)
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
-            var members = trafficGroupSystem.GetGroupMembers(groupEntity);
+            var members = trafficGroupSystem.GetLiveGroupMembers(groupEntity);
             
             var memberList = new ArrayList();
             foreach (var memberEntity in members)
@@ -3296,7 +3358,7 @@ public partial class UISystem
         if (targetGroup != Entity.Null)
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
-            var members = trafficGroupSystem.GetGroupMembers(targetGroup);
+            var members = trafficGroupSystem.GetLiveGroupMembers(targetGroup);
             Entity firstMember = Entity.Null;
             
             foreach (var memberEntity in members)
@@ -3340,16 +3402,14 @@ public partial class UISystem
     protected string GetAddMemberState()
     {
         string groupName = "";
-        int memberCount = 0;
         var membersList = new ArrayList();
         
         if (m_IsAddingMember && !m_TargetGroupForMember.Equals(Entity.Null))
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
             groupName = trafficGroupSystem.GetGroupName(m_TargetGroupForMember);
-            memberCount = trafficGroupSystem.GetGroupMemberCount(m_TargetGroupForMember);
             
-            var members = trafficGroupSystem.GetGroupMembers(m_TargetGroupForMember);
+            var members = trafficGroupSystem.GetLiveGroupMembers(m_TargetGroupForMember);
             foreach (var memberEntity in members)
             {
                 bool isLeader = false;
@@ -3373,7 +3433,7 @@ public partial class UISystem
             targetGroupIndex = m_TargetGroupForMember.Index,
             targetGroupVersion = m_TargetGroupForMember.Version,
             targetGroupName = groupName,
-            memberCount = memberCount,
+            memberCount = membersList.Count,
             members = membersList
         };
         
@@ -3408,16 +3468,14 @@ public partial class UISystem
     protected string GetSelectMemberState()
     {
         string groupName = "";
-        int memberCount = 0;
         var membersList = new ArrayList();
         
         if (m_IsSelectingGroupMember && !m_TargetGroupForSelection.Equals(Entity.Null))
         {
             var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
             groupName = trafficGroupSystem.GetGroupName(m_TargetGroupForSelection);
-            memberCount = trafficGroupSystem.GetGroupMemberCount(m_TargetGroupForSelection);
             
-            var members = trafficGroupSystem.GetGroupMembers(m_TargetGroupForSelection);
+            var members = trafficGroupSystem.GetLiveGroupMembers(m_TargetGroupForSelection);
             foreach (var memberEntity in members)
             {
                 bool isLeader = false;
@@ -3441,7 +3499,7 @@ public partial class UISystem
             targetGroupIndex = m_TargetGroupForSelection.Index,
             targetGroupVersion = m_TargetGroupForSelection.Version,
             targetGroupName = groupName,
-            memberCount = memberCount,
+            memberCount = membersList.Count,
             members = membersList
         };
         
@@ -3451,7 +3509,7 @@ public partial class UISystem
     protected void CallSetSignalDelay(string jsonString)
     {
         var input = JsonConvert.DeserializeObject<UITypes.SetSignalDelayData>(jsonString);
-        if (!m_SelectedEntity.Equals(Entity.Null))
+        if (HasLiveSelection)
         {
             Entity edgeEntity = new Entity { Index = input.edgeIndex, Version = input.edgeVersion };
 
@@ -3473,7 +3531,7 @@ public partial class UISystem
     protected void CallRemoveSignalDelay(string jsonString)
     {
         var input = JsonConvert.DeserializeObject<UITypes.RemoveSignalDelayData>(jsonString);
-        if (!m_SelectedEntity.Equals(Entity.Null))
+        if (HasLiveSelection)
         {
             Entity edgeEntity = new Entity { Index = input.edgeIndex, Version = input.edgeVersion };
 
@@ -3666,20 +3724,18 @@ public partial class UISystem
     {
         Entity groupEntity = Entity.Null;
         
-        if (m_SelectedEntity != Entity.Null && EntityManager.HasComponent<TrafficGroupMember>(m_SelectedEntity))
+        if (!string.IsNullOrEmpty(input))
         {
-            var member = EntityManager.GetComponentData<TrafficGroupMember>(m_SelectedEntity);
-            groupEntity = member.m_GroupEntity;
-        }
-        
-        if (groupEntity == Entity.Null && !string.IsNullOrEmpty(input))
-        {
-            var definition = new { groupIndex = 0, groupVersion = 0 };
-            var data = JsonConvert.DeserializeAnonymousType(input, definition);
+            var data = JsonConvert.DeserializeAnonymousType(input, new { groupIndex = 0, groupVersion = 0 });
             if (data != null)
             {
                 groupEntity = new Entity { Index = data.groupIndex, Version = data.groupVersion };
             }
+        }
+        if (groupEntity == Entity.Null && HasLiveSelection
+            && EntityManager.TryGetComponent<TrafficGroupMember>(m_SelectedEntity, out var member))
+        {
+            groupEntity = member.m_GroupEntity;
         }
         
         if (groupEntity != Entity.Null)
@@ -3802,15 +3858,7 @@ public partial class UISystem
         
         if (input.key == "MaximumDuration" || input.key == "MinimumDuration")
         {
-            if (EntityManager.HasComponent<TrafficGroupMember>(junctionEntity))
-            {
-                var member = EntityManager.GetComponentData<TrafficGroupMember>(junctionEntity);
-                if (member.m_GroupEntity != Entity.Null)
-                {
-                    var trafficGroupSystem = World.GetOrCreateSystemManaged<TrafficGroupSystem>();
-                    trafficGroupSystem.RecalculateGroupCycleLength(member.m_GroupEntity);
-                }
-            }
+            RecalculateGroupCycleForJunction(junctionEntity);
         }
         
         m_MainPanelBinding.Update();
@@ -3837,29 +3885,7 @@ public partial class UISystem
             return;
         }
 
-        DynamicBuffer<EdgeGroupMask> groupMaskBuffer;
-        if (EntityManager.HasBuffer<EdgeGroupMask>(junctionEntity))
-        {
-            groupMaskBuffer = EntityManager.GetBuffer<EdgeGroupMask>(junctionEntity, false);
-        }
-        else
-        {
-            groupMaskBuffer = EntityManager.AddBuffer<EdgeGroupMask>(junctionEntity);
-        }
-
-        foreach (var newValue in parsed.edgeGroupMasks)
-        {
-            int index = CustomPhaseUtils.TryGet(groupMaskBuffer, newValue, out EdgeGroupMask oldValue);
-            if (index >= 0)
-            {
-                groupMaskBuffer[index] = new EdgeGroupMask(oldValue, newValue);
-            }
-            else
-            {
-                groupMaskBuffer.Add(new EdgeGroupMask(oldValue, newValue));
-            }
-        }
-
+        UpdateEdgeGroupMasks(junctionEntity, parsed.edgeGroupMasks);
         UpdateEdgeInfo(junctionEntity);
         EntityManager.AddComponentData(junctionEntity, default(Game.Common.Updated));
         RedrawGizmo();
@@ -3905,6 +3931,7 @@ public partial class UISystem
 		}
         
         var customTrafficLights = EntityManager.GetComponentData<CustomTrafficLights>(junctionEntity);
+        var previousPattern = customTrafficLights.GetPatternOnly();
         customTrafficLights.SetPattern((CustomTrafficLights.Patterns)input.patternValue);
         
         if (customTrafficLights.GetPatternOnly() != CustomTrafficLights.Patterns.Vanilla)
@@ -3965,6 +3992,10 @@ public partial class UISystem
             trafficGroupSystem.EnsureMemberCustomPhaseSetup(member.m_GroupEntity, junctionEntity);
             customTrafficLights =
                 EntityManager.GetComponentData<CustomTrafficLights>(junctionEntity);
+            if (previousPattern != customTrafficLights.GetPatternOnly())
+            {
+                RefreshGroupPhaseOffsets(junctionEntity);
+            }
         }
         if (!EntityManager.HasComponent<Game.Common.Updated>(junctionEntity))
         {
@@ -4093,7 +4124,7 @@ public partial class UISystem
             return;
         }
 
-        if (m_SelectedEntity == Entity.Null)
+        if (!HasLiveSelection)
         {
             return;
         }
@@ -4121,6 +4152,7 @@ public partial class UISystem
             phaseBuffer[i] = phase;
         }
 
+        RecalculateGroupCycleForJunction(m_SelectedEntity);
         m_MainPanelBinding?.Update();
         UpdateEntity(addUpdated: false);
     }

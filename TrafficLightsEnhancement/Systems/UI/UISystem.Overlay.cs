@@ -3,6 +3,7 @@ using C2VM.TrafficLightsEnhancement.Extensions;
 using C2VM.TrafficLightsEnhancement.Systems.Overlay;
 using Colossal.Entities;
 using Colossal.Mathematics;
+using Game.Common;
 using Game.Net;
 using Game.Rendering;
 using Unity.Collections;
@@ -214,7 +215,10 @@ public partial class UISystem
         m_RenderSystem.ClearIconList();
         if (m_MainPanelState == MainPanelState.Empty)
         {
-            var entityQuery = EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Node>(), ComponentType.ReadOnly<CustomTrafficLights>());
+            var entityQuery = GetEntityQuery(
+                ComponentType.ReadOnly<Node>(),
+                ComponentType.ReadOnly<CustomTrafficLights>(),
+                ComponentType.Exclude<Deleted>());
             var nodeArray = entityQuery.ToComponentDataArray<Node>(Allocator.Temp);
             var customTrafficLightsArray = entityQuery.ToComponentDataArray<CustomTrafficLights>(Allocator.Temp);
             for (int i = 0; i < nodeArray.Length; i++)

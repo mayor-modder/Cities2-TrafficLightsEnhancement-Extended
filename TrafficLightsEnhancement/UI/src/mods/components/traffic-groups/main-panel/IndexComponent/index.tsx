@@ -17,7 +17,11 @@ import {
 	callExitSelectMemberMode,
 	callRemoveJunctionFromGroup, 
 	callSelectJunction, 
-	callSetTrafficGroupName, 
+	callSetTrafficGroupName,
+	callSetCoordinated,
+	callSetGreenWaveEnabled,
+	callSetGreenWaveSpeed,
+	callSetGreenWaveOffset,
 	
 	setPanelState,
 	callMatchPhaseDurationsToLeader,
@@ -509,6 +513,10 @@ export default function TrafficGroupsMainPanel(props: { groups: MainPanelItemTra
 		? groups.find(g => g.groupIndex === viewingGroupId.index && g.groupVersion === viewingGroupId.version)
 		: null;
 	const displayedGroup = viewingGroup || currentGroup;
+	const groupTarget = displayedGroup && {
+		groupIndex: displayedGroup.groupIndex,
+		groupVersion: displayedGroup.groupVersion
+	};
 	
 	const previousState = groups.length > 0 ? groups[0].previousState : undefined;
 
@@ -664,37 +672,23 @@ export default function TrafficGroupsMainPanel(props: { groups: MainPanelItemTra
 							)}
 							<AddMemberButton currentGroup={displayedGroup} />
 							<SelectMemberInWorldButton currentGroup={displayedGroup} />
-							{currentGroup && <RemoveFromGroupButton />}
+							{displayedGroup.isCurrentJunctionInGroup && <RemoveFromGroupButton />}
 							{displayedGroup.members && displayedGroup.members.length > 1 && (
 								<MatchPhaseTimingsButton displayedGroup={displayedGroup} />
 							)}
 							<Divider />
 							<div className={styles.sectionTitle}>{translate("UI.LABEL[C2VM.TrafficLightsEnhancement.GroupSettings]") ?? "Group settings"}</div>
 							
-									<Row hoverEffect={true} className={styles.hover} data={{
-									itemType: "checkbox",
-									type: "",
-									isChecked: displayedGroup.isCoordinated,
-									key: "Coordinated",
-									value: "0",
-									label: "",
-									engineEventName: "C2VM.TrafficLightsEnhancement.TRIGGER:CallSetCoordinated",
-								}}>
-									<Checkbox isChecked={displayedGroup.isCoordinated} />
-									<div className={styles.dimLabel}>{translate("UI.LABEL[C2VM.TrafficLightsEnhancement.EnableCoordination]") ?? "Enable coordination"}</div>
-								</Row>
-								<Row hoverEffect={true} className={styles.hover} data={{
-									itemType: "checkbox",
-									type: "",
-									isChecked: displayedGroup.greenWaveEnabled,
-								key: "GreenWaveEnabled",
-								value: "0",
-								label: "",
-								engineEventName: "C2VM.TrafficLightsEnhancement.TRIGGER:CallSetGreenWaveEnabled"
-								}}>
-									<Checkbox isChecked={displayedGroup.greenWaveEnabled} />
-									<div className={styles.dimLabel}>{translate("UI.LABEL[C2VM.TrafficLightsEnhancement.EnableGreenWave]") ?? "Enable green wave"}</div>
-								</Row>
+							<Row hoverEffect={true} className={styles.hover} onClick={() =>
+								callSetCoordinated(JSON.stringify({ ...groupTarget, coordinated: !displayedGroup.isCoordinated }))}>
+								<Checkbox isChecked={displayedGroup.isCoordinated} />
+								<div className={styles.dimLabel}>{translate("UI.LABEL[C2VM.TrafficLightsEnhancement.EnableCoordination]") ?? "Enable coordination"}</div>
+							</Row>
+							<Row hoverEffect={true} className={styles.hover} onClick={() =>
+								callSetGreenWaveEnabled(JSON.stringify({ ...groupTarget, enabled: !displayedGroup.greenWaveEnabled }))}>
+								<Checkbox isChecked={displayedGroup.greenWaveEnabled} />
+								<div className={styles.dimLabel}>{translate("UI.LABEL[C2VM.TrafficLightsEnhancement.EnableGreenWave]") ?? "Enable green wave"}</div>
+							</Row>
 
 							{displayedGroup.greenWaveEnabled && (
 								<>
@@ -711,9 +705,8 @@ export default function TrafficGroupsMainPanel(props: { groups: MainPanelItemTra
 										defaultValue: 50,
 										enableTextField: true,
 										textFieldRegExp: "^\\d{0,3}$",
-										engineEventName: "C2VM.TrafficLightsEnhancement.TRIGGER:CallSetGreenWaveSpeed",
 										tooltip: translate("Tooltip.LABEL[C2VM.TrafficLightsEnhancement.GreenWaveSpeed]") ?? "Sets the target speed for the green wave coordination. Higher speeds mean traffic lights will change earlier to accommodate faster-moving vehicles."
-									}} />
+									}} onChangeOverride={(speed) => callSetGreenWaveSpeed(JSON.stringify({ ...groupTarget, speed }))} />
 
 									<MainPanelRange data={{
 										itemType: "range",
@@ -727,10 +720,9 @@ export default function TrafficGroupsMainPanel(props: { groups: MainPanelItemTra
 										step: 1,
 										defaultValue: 0,
 										enableTextField: true,
-										textFieldRegExp: "^-? \\d{0,2}$",
-										engineEventName: "C2VM.TrafficLightsEnhancement.TRIGGER:CallSetGreenWaveOffset",
+										textFieldRegExp: "^-?\\d{0,2}$",
 										tooltip: translate("Tooltip.LABEL[C2VM.TrafficLightsEnhancement.GreenWaveOffset]") ?? "Adjusts the timing offset for the green wave. Positive values delay the wave, negative values advance it. Use this to fine-tune coordination."
-									}} />
+									}} onChangeOverride={(offset) => callSetGreenWaveOffset(JSON.stringify({ ...groupTarget, offset }))} />
 								</>
 							)}
 							

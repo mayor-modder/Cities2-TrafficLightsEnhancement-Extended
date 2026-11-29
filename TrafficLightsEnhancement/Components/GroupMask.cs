@@ -55,6 +55,9 @@ public struct GroupMask
       writer.TypeEnd();
     }
 
+    public bool HasSameMovements(in Signal other) =>
+      m_GoGroupMask == other.m_GoGroupMask && m_YieldGroupMask == other.m_YieldGroupMask;
+
     public Signal()
     {
       m_GoGroupMask = 0;
@@ -107,6 +110,10 @@ public struct GroupMask
       writer.Write(m_UTurn);
       writer.TypeEnd();
     }
+
+    public bool HasSameMovements(in Turn other) =>
+      m_Left.HasSameMovements(other.m_Left) && m_Straight.HasSameMovements(other.m_Straight)
+      && m_Right.HasSameMovements(other.m_Right) && m_UTurn.HasSameMovements(other.m_UTurn);
 
     public Turn()
     {
