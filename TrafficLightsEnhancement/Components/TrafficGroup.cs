@@ -1,6 +1,7 @@
 using C2VM.TrafficLightsEnhancement.Systems.Serialization;
 using Colossal.Serialization.Entities;
 using Game.Net;
+using TrafficLightsEnhancement.Logic.TrafficGroups;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Collections;
@@ -30,6 +31,12 @@ public struct TrafficGroup : IComponentData, ISerializable
     public byte m_MasterTimer;
     public uint m_MasterCustomTimer;
     public byte m_MasterSignalGroupCount;
+
+    public void SetCycleLength(float length)
+    {
+        m_CycleLength = length;
+        m_CycleTimer = TrafficGroupTimingPolicy.WrapCyclePosition(m_CycleTimer, 0f, length);
+    }
 
     public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter
     {

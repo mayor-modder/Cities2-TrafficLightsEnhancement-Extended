@@ -88,8 +88,9 @@ public struct ExtraTypeHandle
     [ReadOnly]
     public ComponentLookup<TrafficGroup> m_TrafficGroup;
 
-    [ReadOnly]
     public ComponentLookup<TrafficGroupRuntimeData> m_TrafficGroupRuntimeData;
+
+    public BufferLookup<GreenWaveSignalSample> m_GreenWaveHistory;
 
     [ReadOnly]
     public ComponentLookup<TrafficGroupPhaseMapping> m_TrafficGroupPhaseMapping;
@@ -111,6 +112,9 @@ public struct ExtraTypeHandle
 
     [ReadOnly]
     public ComponentLookup<TransitSignalPriorityRequest> m_TransitSignalPriorityRequest;
+
+    [ReadOnly]
+    public BufferLookup<TransitSignalPriorityBusProgress> m_TransitSignalPriorityBusProgress;
 
     [ReadOnly]
     public ComponentLookup<TransitSignalPriorityRuntimeDebugInfo> m_TransitSignalPriorityRuntimeDebugInfo;
@@ -160,7 +164,8 @@ public struct ExtraTypeHandle
         m_SecondaryLane = state.GetComponentLookup<NetSecondaryLane>(isReadOnly: true);
         m_TrafficGroupMember = state.GetComponentLookup<TrafficGroupMember>(isReadOnly: true);
         m_TrafficGroup = state.GetComponentLookup<TrafficGroup>(isReadOnly: true);
-        m_TrafficGroupRuntimeData = state.GetComponentLookup<TrafficGroupRuntimeData>(isReadOnly: true);
+        m_TrafficGroupRuntimeData = state.GetComponentLookup<TrafficGroupRuntimeData>(isReadOnly: false);
+        m_GreenWaveHistory = state.GetBufferLookup<GreenWaveSignalSample>(isReadOnly: false);
         m_TrafficGroupPhaseMapping = state.GetComponentLookup<TrafficGroupPhaseMapping>(isReadOnly: true);
         m_TrafficGroupLockstepDebugState =
             state.GetComponentLookup<TrafficGroupLockstepDebugState>(isReadOnly: false);
@@ -169,6 +174,7 @@ public struct ExtraTypeHandle
         m_CustomTrafficLightsLookup = state.GetComponentLookup<CustomTrafficLights>(isReadOnly: true);
         m_TransitSignalPrioritySettingsLookup = state.GetComponentLookup<TransitSignalPrioritySettings>(isReadOnly: true);
         m_TransitSignalPriorityRequest = state.GetComponentLookup<TransitSignalPriorityRequest>(isReadOnly: true);
+        m_TransitSignalPriorityBusProgress = state.GetBufferLookup<TransitSignalPriorityBusProgress>(isReadOnly: true);
         m_TransitSignalPriorityRuntimeDebugInfo = state.GetComponentLookup<TransitSignalPriorityRuntimeDebugInfo>(isReadOnly: true);
         m_TransitSignalPriorityBusApproachDebugInfo = state.GetComponentLookup<TransitSignalPriorityBusApproachDebugInfo>(isReadOnly: true);
         m_TransitSignalPriorityDecisionTrace = state.GetComponentLookup<TransitSignalPriorityDecisionTrace>(isReadOnly: true);
@@ -205,6 +211,7 @@ public struct ExtraTypeHandle
         m_TrafficGroupMember.Update(ref state);
         m_TrafficGroup.Update(ref state);
         m_TrafficGroupRuntimeData.Update(ref state);
+        m_GreenWaveHistory.Update(ref state);
         m_TrafficGroupPhaseMapping.Update(ref state);
         m_TrafficGroupLockstepDebugState.Update(ref state);
         m_CustomPhaseDataLookup.Update(ref state);
@@ -212,6 +219,7 @@ public struct ExtraTypeHandle
         m_CustomTrafficLightsLookup.Update(ref state);
         m_TransitSignalPrioritySettingsLookup.Update(ref state);
         m_TransitSignalPriorityRequest.Update(ref state);
+        m_TransitSignalPriorityBusProgress.Update(ref state);
         m_TransitSignalPriorityRuntimeDebugInfo.Update(ref state);
         m_TransitSignalPriorityBusApproachDebugInfo.Update(ref state);
         m_TransitSignalPriorityDecisionTrace.Update(ref state);

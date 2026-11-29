@@ -119,7 +119,9 @@ The migration/validation pass also repairs inherited data where possible:
 
 - invalid signal-delay edges are removed and delay values clamp to `0..300`,
 - invalid `TrafficGroupMember` references or out-of-range values are removed or
-  reset. Signed phase offsets in `-300..300` are valid,
+  reset. Signed phase offsets in `-300..300` are valid. Member signal delays
+  retain their sign on load and migration. Negative ticks advance a follower
+  and positive ticks delay it,
 - invalid `TrafficGroup` timing/distances reset to defaults,
 - invalid `CustomTrafficLights` enum values reset and affected intersections
   are recorded for UI notice,
@@ -133,12 +135,28 @@ treated as save data:
 
 - `TrafficGroup.m_LastSyncTime`, `m_CycleTimer`, and all `m_Master*` clock
   fields. They are recomputed by group synchronization at runtime.
+- `TrafficGroupMember.m_TimingLeader`, `m_TimingPhaseCount`, `m_TimingLeaderPhaseCount`, and
+  `m_TimingLeaderPattern` track the inputs used to compute the follower's
+  offset. Group synchronization rebuilds them after loading.
+- The custom green-wave replay delay and `GreenWaveSignalSample` buffer are
+  runtime-only. A loaded group collects fresh controller history.
+- `GreenWaveLeaderLaneAssignment` and `GreenWaveLeaderLanesRebuilt` track
+  runtime lane assignments so a road rebuild can invalidate replay when
+  the leader's movements change.
 - `TransitSignalPriorityRequest`, the latched current request state. Includes
   `m_OnDedicatedLane`, which records whether the active bus request was detected
   on a marked (PublicOnly) bus lane. This field is derived fresh each tick from
   `CarLaneFlags.PublicOnly` and is never written to the save payload.
 - `TransitSignalPriorityRuntimeDebugInfo`, selected-intersection probe and
   candidate diagnostics.
+- `TransitSignalPriorityBusProgress` is a transient junction buffer, not a
+  serialized component. Bus identities, lane identities, curve anchors, and
+  suppression state are rebuilt at runtime. The bus identity fields on
+  `TransitSignalPriorityRequest` are transient as well.
+  `TransitSignalPriorityBusApproachDebugInfo.m_BusNoProgressTicks` and
+  `m_BusNoProgressSuppressed` expose that transient state for diagnostics only.
+  No-progress suppression adds no saved fields, payload version change, or
+  migration; saved TSP settings remain unchanged.
 - `TransitSignalPriorityDecisionTrace`, final TSP decision diagnostics. Includes
   `m_OnDedicatedLane` for the "Bus priority mode" diagnostic row; also transient.
 - The aggressive-bus-lane feature (dedicated-lane buses receiving tram-style

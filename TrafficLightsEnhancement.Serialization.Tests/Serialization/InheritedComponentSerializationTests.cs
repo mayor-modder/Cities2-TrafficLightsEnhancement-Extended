@@ -22,6 +22,24 @@ public class InheritedComponentSerializationTests
     }
 
     [Fact]
+    public void Load_validation_preserves_a_saved_advance_while_repairing_invalid_values()
+    {
+        var member = RoundTrip<TrafficGroupMember>(new TrafficGroupMember
+        {
+            m_SignalDelay = -5,
+            m_GroupIndex = -1,
+            m_PhaseOffset = 301
+        });
+        Assert.True(member.NormalizeLoadedValues());
+        Assert.Equal(0, member.m_GroupIndex);
+        Assert.Equal(0, member.m_PhaseOffset);
+        Assert.False(member.NormalizeLoadedValues());
+        member.RefreshGreenWaveTiming(new TrafficGroup { m_CycleLength = 30 },
+            new[] { 10f, 20f, 30f }, 3, CustomTrafficLights.Patterns.CustomPhase);
+        Assert.Equal(-5, member.GreenWaveHistoryDelay);
+    }
+
+    [Fact]
     public void Custom_traffic_lights_round_trips_current_payload()
     {
         var source = new CustomTrafficLights(CustomTrafficLights.Patterns.CustomPhase, CustomTrafficLights.TrafficMode.FixedTimed);

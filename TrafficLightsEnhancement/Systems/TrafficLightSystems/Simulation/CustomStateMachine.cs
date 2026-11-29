@@ -987,7 +987,7 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
             return true;
         }
 
-        public static void SyncSignalGroupWithLeader(
+        public static TrafficGroupLockstepSyncDisposition SyncSignalGroupWithLeader(
             PatchedTrafficLightSystem.UpdateTrafficLightsJob job,
             Entity currentEntity,
             Entity groupEntity,
@@ -997,130 +997,108 @@ namespace C2VM.TrafficLightsEnhancement.Systems. TrafficLightSystems. Simulation
         {
             if (!job.m_ExtraTypeHandle.m_TrafficGroup.TryGetComponent(groupEntity, out var group)
                 || !job.m_ExtraTypeHandle.m_TrafficGroupMember.TryGetComponent(currentEntity, out var member)
-                || !job.m_ExtraTypeHandle.m_TrafficGroupPhaseMapping.TryGetComponent(
-                    currentEntity,
-                    out var phaseMapping)
-                || !phaseMapping.m_Map.IsComplete
-                || !phaseMapping.m_Map.TryMapLeaderToMember(
-                    masterState.CurrentSignalGroup,
-                    out int mappedPhase)
-                || (masterState.NextSignalGroup != 0
-                    && !phaseMapping.m_Map.TryMapLeaderToMember(
-                        masterState.NextSignalGroup,
-                        out _)))
+                || !job.m_ExtraTypeHandle.m_TrafficGroupPhaseMapping.TryGetComponent(currentEntity, out var phaseMapping)
+                || !phaseMapping.m_Map.IsComplete)
+                return TrafficGroupLockstepSyncDisposition.IncompleteMapping;
+
+            bool stagger = group.m_GreenWaveEnabled && member.m_SignalDelay != 0;
+            bool replay = false;
+            if (stagger && member.GreenWaveHistoryDelay != 0
+                && job.m_ExtraTypeHandle.m_GreenWaveHistory.TryGetBuffer(groupEntity, out var history)
+                && GreenWaveSignalSample.TryRead(history, member.m_LeaderEntity, job.m_SimulationFrame,
+                    member.GreenWaveHistoryDelay, out var delayed)
+                && delayed.SignalGroupCount == masterState.SignalGroupCount
+                && phaseMapping.m_Map.TryMapLeaderToMember(delayed.CurrentSignalGroup, out _)
+                && (delayed.NextSignalGroup == 0 || phaseMapping.m_Map.TryMapLeaderToMember(delayed.NextSignalGroup, out _)))
             {
-                return;
+                masterState = delayed;
+                replay = true;
             }
 
-            int followerPhaseCount = trafficLights.m_SignalGroupCount;
-            int mappedNext = masterState.NextSignalGroup == 0
-                ? 0
-                : MapLeaderPhase(phaseMapping, masterState.NextSignalGroup);
-            if (group.m_GreenWaveEnabled && member.m_SignalDelay != 0)
+            int phaseOffset = stagger && !replay ? member.m_PhaseOffset : 0;
+            if (!phaseMapping.m_Map.TryMapLeaderToMember(masterState.CurrentSignalGroup, phaseOffset, out int mappedPhase))
+                return TrafficGroupLockstepSyncDisposition.UnmappedCurrentPhase;
+            int mappedNext = 0;
+            if (masterState.NextSignalGroup != 0 && !phaseMapping.m_Map.TryMapLeaderToMember(masterState.NextSignalGroup, phaseOffset, out mappedNext))
+                return TrafficGroupLockstepSyncDisposition.UnmappedNextPhase;
+
+            int edgeDelay = stagger ? GetSignalDelayForJunction(job, currentEntity, (byte)mappedPhase) : 0;
+            return ApplyMappedSignalState(ref trafficLights, ref customTrafficLights, masterState, (byte)mappedPhase, (byte)mappedNext, edgeDelay,
+                job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderLights)
+                && leaderLights.GetPatternOnly() == CustomTrafficLights.Patterns.CustomPhase
+                && job.m_ExtraTypeHandle.m_TrafficLightsLookup.TryGetComponent(member.m_LeaderEntity, out var leaderSignals)
+                && (leaderSignals.m_Flags & TrafficLightFlags.MoveableBridge) == 0);
+        }
+
+        public static TrafficGroupLockstepSyncDisposition ApplyMappedSignalState(ref TrafficLights trafficLights, ref CustomTrafficLights customTrafficLights,
+            TrafficGroupMasterSignalState masterState, byte mappedPhase, byte mappedNext, int edgeDelay, bool customLeader)
+        {
+            if (customLeader && !CanFollowCustomTransition(trafficLights, masterState.State, mappedPhase, mappedNext))
             {
-                mappedPhase = TrafficGroupTimingPolicy.WrapZeroBasedPhase(
-                    (mappedPhase - 1) + member.m_PhaseOffset,
-                    followerPhaseCount) + 1;
-                if (mappedNext != 0)
+                // Clear every outgoing lane before acquiring a different point on the leader's timeline.
+                if (trafficLights.m_State == TrafficLightState.Ending && trafficLights.m_NextSignalGroup == 0)
                 {
-                    mappedNext = TrafficGroupTimingPolicy.WrapZeroBasedPhase(
-                        (mappedNext - 1) + member.m_PhaseOffset,
-                        followerPhaseCount) + 1;
+                    trafficLights.m_State = TrafficLightState.Changing;
                 }
-                int signalDelay = GetSignalDelayForJunction(
-                    job,
-                    currentEntity,
-                    (byte)mappedPhase);
-
-                trafficLights.m_State = masterState.State;
-                trafficLights.m_CurrentSignalGroup = (byte)mappedPhase;
-                trafficLights.m_NextSignalGroup = (byte)mappedNext;
-                trafficLights.m_Timer = (byte)math.clamp(masterState.Timer - signalDelay, 0, 255);
-                customTrafficLights.m_Timer = (uint)math.max(0, (int)masterState.CustomTimer - signalDelay);
-                return;
+                else if ((trafficLights.m_State == TrafficLightState.Changing && trafficLights.m_NextSignalGroup == 0)
+                    || trafficLights.m_State == TrafficLightState.None)
+                {
+                    if (masterState.State == TrafficLightState.Ongoing || masterState.State == TrafficLightState.Beginning)
+                    {
+                        trafficLights.m_State = TrafficLightState.Beginning;
+                        trafficLights.m_NextSignalGroup = masterState.State == TrafficLightState.Beginning ? mappedNext : mappedPhase;
+                    }
+                    else
+                    {
+                        trafficLights.m_State = TrafficLightState.Changing;
+                        trafficLights.m_NextSignalGroup = 0;
+                    }
+                }
+                else
+                {
+                    trafficLights.m_State = TrafficLightState.Ending;
+                    trafficLights.m_NextSignalGroup = 0;
+                }
+                trafficLights.m_Timer = 0;
+                customTrafficLights.m_Timer = 0;
+                return TrafficGroupLockstepSyncDisposition.Clearing;
             }
-
             trafficLights.m_State = masterState.State;
-            trafficLights.m_CurrentSignalGroup = (byte)mappedPhase;
-            trafficLights.m_NextSignalGroup = (byte)mappedNext;
-            trafficLights.m_Timer = masterState.Timer;
-            customTrafficLights.m_Timer = masterState.CustomTimer;
+            trafficLights.m_CurrentSignalGroup = mappedPhase;
+            trafficLights.m_NextSignalGroup = mappedNext;
+            trafficLights.m_Timer = (byte)math.clamp(masterState.Timer - edgeDelay, 0, 255);
+            customTrafficLights.m_Timer = edgeDelay == 0 ? masterState.CustomTimer
+                : (uint)math.max(0, (int)masterState.CustomTimer - edgeDelay);
+            return TrafficGroupLockstepSyncDisposition.Applied;
+        }
+
+        private static bool CanFollowCustomTransition(TrafficLights lights, TrafficLightState state, byte current, byte next)
+        {
+            bool sameCurrent = lights.m_CurrentSignalGroup == current;
+            bool sameNext = lights.m_NextSignalGroup == next;
+            // The pending movement does not serve any lanes until green ends.
+            if (lights.m_State == state && sameCurrent && (state == TrafficLightState.Ongoing || sameNext))
+                return true;
+            return state switch
+            {
+                TrafficLightState.Ending => lights.m_State == TrafficLightState.Ongoing && sameCurrent,
+                TrafficLightState.Changing => lights.m_State == TrafficLightState.Ending && sameCurrent && sameNext,
+                TrafficLightState.Beginning => (lights.m_State == TrafficLightState.Changing || lights.m_State == TrafficLightState.Beginning) && sameNext,
+                TrafficLightState.Ongoing => lights.m_State == TrafficLightState.Beginning && lights.m_NextSignalGroup == current,
+                _ => false
+            };
         }
 
         public static void SyncSignalGroupWithLeader(
-            PatchedTrafficLightSystem.UpdateTrafficLightsJob job,
-            Entity currentEntity,
-            Entity groupEntity,
-            ref TrafficLights trafficLights,
-            ref CustomTrafficLights customTrafficLights)
+            PatchedTrafficLightSystem.UpdateTrafficLightsJob job, Entity currentEntity, Entity groupEntity,
+            ref TrafficLights trafficLights, ref CustomTrafficLights customTrafficLights)
         {
-            if (!job.m_ExtraTypeHandle.m_TrafficGroup.TryGetComponent(groupEntity, out var group))
+            if (job.m_ExtraTypeHandle.m_TrafficGroup.TryGetComponent(groupEntity, out var group))
             {
-                return;
+                var master = new TrafficGroupMasterSignalState(group.m_MasterState, group.m_MasterPhase, group.m_MasterNextPhase,
+                    group.m_MasterTimer, group.m_MasterCustomTimer, group.m_MasterSignalGroupCount);
+                SyncSignalGroupWithLeader(job, currentEntity, groupEntity, master, ref trafficLights, ref customTrafficLights);
             }
-
-            if (!job.m_ExtraTypeHandle.m_TrafficGroupMember.TryGetComponent(currentEntity, out var member)
-                || !job.m_ExtraTypeHandle.m_TrafficGroupPhaseMapping.TryGetComponent(
-                    currentEntity,
-                    out var phaseMapping)
-                || !phaseMapping.m_Map.IsComplete
-                || !phaseMapping.m_Map.TryMapLeaderToMember(
-                    group.m_MasterPhase,
-                    out int mappedPhase)
-                || (group.m_MasterNextPhase != 0
-                    && !phaseMapping.m_Map.TryMapLeaderToMember(
-                        group.m_MasterNextPhase,
-                        out _)))
-            {
-                return;
-            }
-
-            int followerPhaseCount = trafficLights.m_SignalGroupCount;
-            int mappedNext = group.m_MasterNextPhase == 0
-                ? 0
-                : MapLeaderPhase(phaseMapping, group.m_MasterNextPhase);
-            if (group.m_GreenWaveEnabled && member.m_SignalDelay != 0)
-            {
-                mappedPhase = TrafficGroupTimingPolicy.WrapZeroBasedPhase(
-                    (mappedPhase - 1) + member.m_PhaseOffset,
-                    followerPhaseCount) + 1;
-                if (mappedNext != 0)
-                {
-                    mappedNext = TrafficGroupTimingPolicy.WrapZeroBasedPhase(
-                        (mappedNext - 1) + member.m_PhaseOffset,
-                        followerPhaseCount) + 1;
-                }
-                int signalDelay = GetSignalDelayForJunction(
-                    job,
-                    currentEntity,
-                    (byte)mappedPhase);
-
-                trafficLights.m_State = group.m_MasterState;
-                trafficLights.m_CurrentSignalGroup = (byte)mappedPhase;
-                trafficLights.m_NextSignalGroup = (byte)mappedNext;
-
-                int adjustedTimer = group.m_MasterTimer - signalDelay;
-                trafficLights.m_Timer = (byte)math.clamp(adjustedTimer, 0, 255);
-
-                int adjustedCustomTimer = (int)group.m_MasterCustomTimer - signalDelay;
-                customTrafficLights.m_Timer = (uint)math.max(0, adjustedCustomTimer);
-            }
-            else
-            {
-                trafficLights.m_State = group.m_MasterState;
-                trafficLights.m_CurrentSignalGroup = (byte)mappedPhase;
-                trafficLights.m_NextSignalGroup = (byte)mappedNext;
-                trafficLights.m_Timer = group.m_MasterTimer;
-                customTrafficLights.m_Timer = group.m_MasterCustomTimer;
-            }
-        }
-
-        private static int MapLeaderPhase(
-            TrafficGroupPhaseMapping phaseMapping,
-            int leaderPhase)
-        {
-            phaseMapping.m_Map.TryMapLeaderToMember(leaderPhase, out int memberPhase);
-            return memberPhase;
         }
 
         private static int GetSignalDelayForJunction(PatchedTrafficLightSystem.UpdateTrafficLightsJob job, Entity junctionEntity, byte currentSignalGroup, bool isClosingDelay = true)

@@ -382,6 +382,7 @@ public partial class UISystem
         ulong liveRenderedHash)
     {
         if (classification.Verdict == TrafficGroupLockstepVerdict.InSync
+            || classification.Verdict == TrafficGroupLockstepVerdict.Clearing
             || classification.Verdict == TrafficGroupLockstepVerdict.GreenWaveExcluded
             || classification.Verdict == TrafficGroupLockstepVerdict.InsufficientEvidence)
         {

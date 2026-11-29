@@ -8,6 +8,104 @@ namespace TrafficLightsEnhancement.Ecs.Tests;
 public sealed class TrafficGroupSystemSourceTests
 {
     [Fact]
+    public void Reinitializing_a_custom_leader_discards_replay_even_when_phase_count_is_unchanged()
+    {
+        string source = File.ReadAllText(GetRepositorySourcePath(
+            "TrafficLightsEnhancement", "Systems", "TrafficLightSystems", "Initialisation",
+            "PatchedTrafficLightInitializationSystem.cs"));
+        string initialize = ExtractMethod(source, "public void Execute");
+        Assert.Matches(@"InitializeTrafficLights\(subLanes, groups, groupCount, flag, flag2, ref trafficLights\);\s*MarkLeaderLanesRebuilt\(entity, unfilteredChunkIndex\);", initialize);
+        string mark = ExtractMethod(source, "private void MarkLeaderLanesRebuilt");
+        Assert.Contains("member.m_IsGroupLeader", mark);
+        Assert.Contains("m_HistoryLookup.HasBuffer(member.m_GroupEntity)", mark);
+        Assert.Contains("m_CommandBuffer.AddComponent<GreenWaveLeaderLanesRebuilt>(sortKey, member.m_GroupEntity)", mark);
+
+        string groups = File.ReadAllText(GetTrafficGroupSystemPath());
+        string onUpdate = ExtractMethod(groups, "protected override void OnUpdate");
+        Assert.Contains("RefreshRebuiltLeaderLanes(groupEntity, leaderEntity)", onUpdate);
+        string refresh = ExtractMethod(groups, "private void RefreshRebuiltLeaderLanes");
+        Assert.Matches(@"if \(RefreshLeaderLaneAssignments\(groupEntity, leaderEntity\)\)\s*ClearLeaderSignalHistory\(groupEntity\)", refresh);
+        Assert.DoesNotContain("SignalGroupCount", refresh);
+    }
+
+    [Fact]
+    public void Matching_only_follower_durations_keeps_the_leaders_replay_window()
+    {
+        string source = File.ReadAllText(GetTrafficGroupSystemPath());
+        string match = ExtractMethod(source, "public void MatchPhaseDurationsToLeader");
+        Assert.Contains("RecalculateGroupCycleLength(groupEntity);", match);
+        Assert.DoesNotContain("ClearLeaderSignalHistory", match);
+        string recalculate = ExtractMethod(source, "public void RecalculateGroupCycleLength");
+        Assert.Contains("bool leaderMovementsChanged = false", recalculate);
+        Assert.Matches(@"if \(leaderMovementsChanged\)\s*ClearLeaderSignalHistory\(groupEntity\)", recalculate);
+    }
+
+    [Fact]
+    public void Custom_green_waves_replay_the_delayed_controller_snapshot_in_both_sync_paths()
+    {
+        string simulation = File.ReadAllText(GetCustomStateMachinePath());
+        string patched = File.ReadAllText(GetPatchedTrafficLightSystemPath());
+        string publish = ExtractMethod(patched, "private void PublishSameTickMasterState");
+        Assert.Contains("GreenWaveSignalSample.Record", publish);
+        string sync = ExtractMethod(simulation, "public static TrafficGroupLockstepSyncDisposition SyncSignalGroupWithLeader");
+        Assert.Contains("GreenWaveSignalSample.TryRead", sync);
+        Assert.DoesNotContain("group.m_GreenWaveEnabled\n                && job.m_ExtraTypeHandle.m_CustomTrafficLightsLookup", sync.Replace("\r", ""));
+        Assert.Contains("group.m_MasterCustomTimer, group.m_MasterSignalGroupCount", simulation);
+    }
+
+    [Fact]
+    public void Green_wave_coordination_observes_live_follower_counts_and_leader_pattern_changes()
+    {
+        string method = ExtractMethod(File.ReadAllText(GetTrafficGroupSystemPath()), "private void ApplyCoordination");
+        Assert.Contains("GetPhaseCount(memberEntity)", method);
+        Assert.Contains("GetJunctionPattern(leaderEntity)", method);
+        Assert.Contains("NeedsGreenWaveRefresh", method);
+    }
+
+    [Fact]
+    public void Predefined_follower_count_comes_from_live_signal_groups()
+    {
+        string method = ExtractMethod(File.ReadAllText(GetTrafficGroupSystemPath()), "private int GetPhaseCount");
+        Assert.Contains("UsesCustomPhase(junctionEntity)", method);
+        Assert.Contains("m_SignalGroupCount", method);
+    }
+
+    [Fact]
+    public void Completing_a_followers_custom_phase_buffer_refreshes_its_timing()
+    {
+        string method = ExtractMethod(File.ReadAllText(GetTrafficGroupSystemPath()), "public void EnsureMemberCustomPhaseSetup");
+        Assert.Contains("RefreshFollowerPhaseTiming(memberEntity", method);
+    }
+
+    [Fact]
+    public void Changing_the_leader_cycle_refreshes_green_wave_followers_from_their_stored_delays()
+    {
+        string method = ExtractMethod(File.ReadAllText(GetTrafficGroupSystemPath()), "public void RecalculateGroupCycleLength");
+        int setLength = method.IndexOf("group.SetCycleLength(", StringComparison.Ordinal);
+        Assert.InRange(setLength, 0, method.IndexOf("SetComponentData(groupEntity, group)", StringComparison.Ordinal) - 1);
+        Assert.Contains("if (!group.m_GreenWaveEnabled)", method);
+        Assert.Contains("if (memberEntity == leaderEntity)", method);
+        Assert.Contains("var leaderPattern = GetJunctionPattern(leaderEntity)", method);
+        Assert.Contains("member.RefreshGreenWaveTiming(group, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern)", method);
+        Assert.Contains("SetComponentData(memberEntity, member)", method);
+        Assert.DoesNotContain("m_SignalDelay =", method);
+    }
+
+    [Fact]
+    public void Adding_a_green_wave_follower_initializes_only_the_new_junction()
+    {
+        string source = File.ReadAllText(GetTrafficGroupSystemPath());
+        string add = ExtractMethod(source, "public bool AddJunctionToGroup");
+        Assert.DoesNotContain("CalculateGreenWaveTiming(groupEntity)", add);
+        Assert.DoesNotContain("CalculateEnhancedGreenWaveTiming(groupEntity)", add);
+        Assert.Contains("TryGetLeaderPhaseEnds(leaderEntity, out var leaderPhaseEnds)", add);
+        Assert.Contains("UpdateGreenWaveFollowerTiming(junctionEntity,", add);
+        string follower = ExtractMethod(source, "private void UpdateGreenWaveFollowerTiming");
+        Assert.Contains("RefreshGreenWaveTiming(group, leaderPhaseEnds,", follower);
+        Assert.DoesNotContain("GetGroupMembers", follower);
+    }
+
+    [Fact]
     public void Add_junction_to_group_reuses_stale_null_group_member_component()
     {
         string source = File.ReadAllText(GetTrafficGroupSystemPath());
@@ -45,6 +143,7 @@ public sealed class TrafficGroupSystemSourceTests
     {
         string source = File.ReadAllText(GetTrafficGroupSystemPath());
         string calculateGreenWaveSource = ExtractMethod(source, "public void CalculateGreenWaveTiming");
+        string followerTiming = ExtractMethod(source, "private void UpdateGreenWaveFollowerTiming");
         string applyCoordinationSource = ExtractMethod(source, "private void ApplyCoordination");
         string enhancedGreenWaveSource = ExtractMethod(source, "public void CalculateEnhancedGreenWaveTiming");
         string forceSyncSource = ExtractMethod(source, "public void ForceSyncToLeader");
@@ -52,13 +151,15 @@ public sealed class TrafficGroupSystemSourceTests
 
         Assert.Contains(
             "TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, phaseOffset, group.m_CycleLength)",
-            calculateGreenWaveSource);
+            followerTiming);
+        Assert.Contains("calculateSignalDelay: false", calculateGreenWaveSource);
         Assert.Contains(
             "TrafficGroupTimingPolicy.WrapCyclePosition(group.m_CycleTimer, memberData.m_SignalDelay, group.m_CycleLength)",
             applyCoordinationSource);
         Assert.Contains(
-            "TrafficGroupTimingPolicy.CalculateZeroBasedPhaseOffset(arrivalTime, leaderCycleLength, GetPhaseCount(memberEntity))",
-            enhancedGreenWaveSource);
+            "member.RefreshGreenWaveTiming(group, leaderPhaseEnds, GetPhaseCount(memberEntity), leaderPattern, mainPhaseStartTime)",
+            followerTiming);
+        Assert.Contains("calculateSignalDelay: true, mainPhaseStartTime: mainPhaseStartTime", enhancedGreenWaveSource);
         Assert.Contains(
             "memberData.m_MemberCycleTimer = TrafficGroupTimingPolicy.WrapCyclePosition(",
             forceSyncSource);
@@ -66,13 +167,10 @@ public sealed class TrafficGroupSystemSourceTests
             "group.m_CycleTimer, memberData.m_SignalDelay, group.m_CycleLength",
             forceSyncSource);
         Assert.Contains(
-            "if (phaseCount <= 0)",
+            "TryMapLeaderPhase(memberEntity, bestPhase + 1, out int mappedPhase, offset)",
             applyBestPhaseSource);
         Assert.Contains(
-            "TryMapLeaderPhase(memberEntity, bestPhase + 1, out int mappedPhase)",
-            applyBestPhaseSource);
-        Assert.Contains(
-            "(mappedPhase - 1) + memberData.m_PhaseOffset",
+            "trafficLights.m_NextSignalGroup = (byte)mappedPhase",
             applyBestPhaseSource);
     }
 
@@ -92,7 +190,7 @@ public sealed class TrafficGroupSystemSourceTests
     }
 
     [Fact]
-    public void Traffic_group_member_validation_accepts_signed_phase_offsets()
+    public void Traffic_group_member_validation_preserves_signed_timing_on_both_load_paths()
     {
         string migrationJobsSource = File.ReadAllText(GetRepositorySourcePath(
             "TrafficLightsEnhancement",
@@ -105,10 +203,11 @@ public sealed class TrafficGroupSystemSourceTests
             "Serialization",
             "TLEDataMigrationSystem.cs"));
 
-        Assert.DoesNotContain("member.m_PhaseOffset < 0", migrationJobsSource);
-        Assert.DoesNotContain("member.m_PhaseOffset < 0", migrationSystemSource);
-        Assert.Contains("member.m_PhaseOffset < -300 || member.m_PhaseOffset > 300", migrationJobsSource);
-        Assert.Contains("member.m_PhaseOffset < -300 || member.m_PhaseOffset > 300", migrationSystemSource);
+        foreach (string source in new[] { migrationJobsSource, migrationSystemSource })
+        {
+            Assert.DoesNotContain("member.m_SignalDelay < 0", source);
+            Assert.Contains("member.NormalizeLoadedValues()", source);
+        }
     }
 
     [Fact]
@@ -475,7 +574,7 @@ public sealed class TrafficGroupSystemSourceTests
             execute);
         Assert.Contains("CustomStateMachine.SyncSignalGroupWithLeader", execute);
         Assert.Contains(
-            "PublishSameTickMasterState(groupEntity, trafficLights, customTrafficLights);",
+            "PublishSameTickMasterState(groupEntity, currentEntity, trafficLights, customTrafficLights);",
             execute);
     }
 
@@ -483,7 +582,7 @@ public sealed class TrafficGroupSystemSourceTests
     public void Follower_sync_uses_physical_map_and_preserves_optional_zero()
     {
         string source = File.ReadAllText(GetCustomStateMachinePath());
-        string syncSource = ExtractMethod(source, "public static void SyncSignalGroupWithLeader");
+        string syncSource = ExtractMethod(source, "public static TrafficGroupLockstepSyncDisposition SyncSignalGroupWithLeader");
         string patchedSource = File.ReadAllText(GetPatchedTrafficLightSystemPath());
         string execute = ExtractSection(
             patchedSource,
@@ -496,12 +595,14 @@ public sealed class TrafficGroupSystemSourceTests
         Assert.Contains(
             "TryMapLeaderToMember",
             syncSource);
+        string apply = ExtractMethod(source, "public static TrafficGroupLockstepSyncDisposition ApplyMappedSignalState");
+        Assert.Contains("ApplyMappedSignalState(ref trafficLights", syncSource);
         Assert.Matches(
             new Regex(
                 @"m_CurrentSignalGroup\s*=.*?mappedPhase.*?m_NextSignalGroup\s*=.*?mappedNext",
                 RegexOptions.Singleline),
-            syncSource);
-        Assert.Contains("masterState.NextSignalGroup == 0", syncSource);
+            apply);
+        Assert.Contains("masterState.NextSignalGroup != 0", syncSource);
         Assert.DoesNotContain("UpdateGroupedBaseFollowerIndependently", execute);
         Assert.DoesNotContain("MapRequiredOneBasedPhase", syncSource);
         Assert.DoesNotContain("MapOptionalOneBasedPhase", syncSource);

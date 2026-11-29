@@ -8,4 +8,5 @@ namespace C2VM.TrafficLightsEnhancement.Components;
 public struct TrafficGroupRuntimeData : IComponentData
 {
     public uint m_LeaderUpdateFrameIndex;
+    public GreenWavePhaseStarts m_GreenWavePhaseStarts;
 }

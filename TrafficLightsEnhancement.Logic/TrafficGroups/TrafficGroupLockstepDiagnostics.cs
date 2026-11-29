@@ -102,6 +102,7 @@ public enum TrafficGroupLockstepSyncDisposition : byte
     UnmappedNextPhase,
     InactiveGroup,
     MissingLocalDemand,
+    Clearing,
 }
 
 public enum TrafficGroupLockstepVerdict : byte
@@ -116,6 +117,7 @@ public enum TrafficGroupLockstepVerdict : byte
     LaneOutputsChangedAfterSynchronization,
     RenderedOutputsChangedAfterSynchronization,
     OutputMasksDoNotRepresentMappedPhase,
+    Clearing,
 }
 
 public readonly struct TrafficGroupLockstepEvidence
@@ -256,6 +258,11 @@ public static class TrafficGroupLockstepDiagnostics
                 evidence.SyncDisposition == TrafficGroupLockstepSyncDisposition.MissingMaster
                     ? "Synchronization visited the follower but its master was unavailable."
                     : "The follower was not visited by the synchronization pass.");
+        }
+
+        if (evidence.SyncDisposition == TrafficGroupLockstepSyncDisposition.Clearing)
+        {
+            return Result(TrafficGroupLockstepVerdict.Clearing, "The follower is clearing its current movement before joining the leader.");
         }
 
         if (evidence.SyncDisposition != TrafficGroupLockstepSyncDisposition.Applied

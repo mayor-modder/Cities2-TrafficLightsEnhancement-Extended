@@ -450,7 +450,7 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
                                 m_TrafficLightData);
                     }
 
-                    CustomStateMachine.SyncSignalGroupWithLeader(
+                    var syncDisposition = CustomStateMachine.SyncSignalGroupWithLeader(
                         this,
                         currentEntity,
                         groupEntity,
@@ -480,10 +480,9 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
                             TrafficGroupLockstepRuntimeDiagnostics.CountRenderedLights(
                                 subObjects,
                                 m_TrafficLightData);
-                        lockstepDebug.SyncDisposition =
-                            TrafficGroupLockstepSyncDisposition.Applied;
-                        lockstepDebug.PassFlags |=
-                            TrafficGroupLockstepPassFlags.SynchronizationApplied;
+                        lockstepDebug.SyncDisposition = syncDisposition;
+                        if (syncDisposition == TrafficGroupLockstepSyncDisposition.Applied)
+                            lockstepDebug.PassFlags |= TrafficGroupLockstepPassFlags.SynchronizationApplied;
                         m_ExtraTypeHandle.m_TrafficGroupLockstepDebugState[
                             currentEntity] = lockstepDebug;
                     }
@@ -573,7 +572,8 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
                     out var tspSettings,
                     out var runtimeDebugInfo,
                     out reusableBusApproachDebugInfo,
-                    out hasReusableBusApproachDebugInfo))
+                    out hasReusableBusApproachDebugInfo,
+                    out var busProgress))
                 {
                     hasTspRequest = true;
                     activeTspRequest = tspRequest;
@@ -597,6 +597,23 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
                         m_CommandBuffer.RemoveComponent<TransitSignalPriorityRequest>(unfilteredChunkIndex, currentEntity);
                     }
                 }
+
+                // Progress outlives a suppressed request. Only currently observed eligible
+                // buses are retained; source disable/grouping/absence clears this transient buffer.
+                bool hadBusProgress = m_ExtraTypeHandle.m_TransitSignalPriorityBusProgress.HasBuffer(currentEntity);
+                if (busProgress.IsCreated && busProgress.Length > 0)
+                {
+                    var storedProgress = hadBusProgress
+                        ? m_CommandBuffer.SetBuffer<TransitSignalPriorityBusProgress>(unfilteredChunkIndex, currentEntity)
+                        : m_CommandBuffer.AddBuffer<TransitSignalPriorityBusProgress>(unfilteredChunkIndex, currentEntity);
+                    storedProgress.CopyFrom(busProgress.AsArray());
+                }
+                else if (hadBusProgress)
+                {
+                    m_CommandBuffer.RemoveComponent<TransitSignalPriorityBusProgress>(unfilteredChunkIndex, currentEntity);
+                }
+                if (busProgress.IsCreated)
+                    busProgress.Dispose();
 
                 if (hasActiveTspDebugInfo)
                 {
@@ -716,7 +733,7 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
                         && isActiveCoordinatedGroup
                         && HasCompletePhaseMapping(currentEntity, trafficLights.m_SignalGroupCount))
                     {
-                        PublishSameTickMasterState(groupEntity, trafficLights, customTrafficLights);
+                        PublishSameTickMasterState(groupEntity, currentEntity, trafficLights, customTrafficLights);
                     }
                 }
                 else
@@ -753,7 +770,7 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
 
                     if (publishSameTickMaster)
                     {
-                        PublishSameTickMasterState(groupEntity, trafficLights, customTrafficLights);
+                        PublishSameTickMasterState(groupEntity, currentEntity, trafficLights, customTrafficLights);
                     }
 
                     if (tspSelection.Applied)
@@ -865,18 +882,19 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
 
         private void PublishSameTickMasterState(
             Entity groupEntity,
+            Entity leader,
             TrafficLights trafficLights,
             CustomTrafficLights customTrafficLights)
         {
-            m_SameTickMasterState.AsParallelWriter().TryAdd(
-                groupEntity,
-                new TrafficGroupMasterSignalState(
-                    trafficLights.m_State,
-                    trafficLights.m_CurrentSignalGroup,
-                    trafficLights.m_NextSignalGroup,
-                    trafficLights.m_Timer,
-                    customTrafficLights.m_Timer,
-                    trafficLights.m_SignalGroupCount));
+            var state = new TrafficGroupMasterSignalState(trafficLights.m_State, trafficLights.m_CurrentSignalGroup,
+                trafficLights.m_NextSignalGroup, trafficLights.m_Timer, customTrafficLights.m_Timer, trafficLights.m_SignalGroupCount);
+            m_SameTickMasterState.AsParallelWriter().TryAdd(groupEntity, state);
+            if (m_ExtraTypeHandle.m_GreenWaveHistory.TryGetBuffer(groupEntity, out var history) && history.Length > 0
+                && m_ExtraTypeHandle.m_TrafficGroupRuntimeData.TryGetComponent(groupEntity, out var runtimeData))
+            {
+                GreenWaveSignalSample.Record(history, leader, m_SimulationFrame, state, ref runtimeData.m_GreenWavePhaseStarts);
+                m_ExtraTypeHandle.m_TrafficGroupRuntimeData[groupEntity] = runtimeData;
+            }
         }
 
         private void CollectAndResetGroupedBaseDemand(
@@ -2183,7 +2201,7 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
 
     public override int GetUpdateInterval(SystemUpdatePhase phase)
     {
-        return 4;
+        return GreenWaveSignalSample.UpdateInterval;
     }
 
     [Preserve]
@@ -2232,7 +2250,7 @@ public partial class PatchedTrafficLightSystem : GameSystemBase
         uint updateFrameIndex = SimulationUtils.GetUpdateFrameWithInterval(
             m_SimulationSystem.frameIndex,
             (uint)GetUpdateInterval(SystemUpdatePhase.GameSimulation),
-            16);
+            GreenWaveSignalSample.ShardCount);
         m_TrafficLightQuery.SetSharedComponentFilter(new UpdateFrame(updateFrameIndex));
         var updatedExtraTypeHandle = m_ExtraTypeHandle.Update(ref base.CheckedStateRef);
         bool hasTransitSignalPrioritySettings = !m_TransitSignalPrioritySettingsQuery.IsEmptyIgnoreFilter;

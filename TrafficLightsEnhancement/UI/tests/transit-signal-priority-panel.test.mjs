@@ -44,7 +44,7 @@ test("main panel data exposes transit signal priority tram source state", async 
   assert.match(general, /diagnostics\?:\s*\{/);
   assert.match(general, /summary\?:\s*\{\s*label:\s*string,\s*value:\s*string\s*\}/);
   assert.match(general, /events\?:\s*Array<\{\s*sequence:\s*number,\s*title:\s*string,\s*detail:\s*string\s*\}>/);
-  assert.match(general, /rows:\s*Array<\{\s*label:\s*string,\s*value:\s*string\s*\}>/);
+  assert.match(general, /rows:\s*Array<\{\s*label:\s*string,\s*value:\s*string,\s*valueLabel\?:\s*string\s*\}>/);
 });
 
 test("main panel data exposes transit signal priority bus source state", async () => {
@@ -175,7 +175,7 @@ test("selected-junction diagnostics are gated by a general TLE mod option", asyn
   assert.match(settings, /public\s+bool\s+m_ShowTransitSignalPriorityDiagnostics\s*\{\s*get;\s*set;\s*\}/);
   assert.match(settings, /m_ShowTransitSignalPriorityDiagnostics\s*=\s*false/);
   assert.match(uiBindings, /bool\s+showTransitSignalPriorityDiagnostics\s*=\s*Mod\.m_Setting\s*!=\s*null\s*&&\s*Mod\.m_Setting\.m_ShowTransitSignalPriorityDiagnostics/);
-  assert.match(uiBindings, /showTransitSignalPriorityDiagnostics\s*\?\s*GetTransitSignalPriorityDiagnostics\(m_SelectedEntity,\s*tspSettings,\s*selectedJunction\)/);
+  assert.match(uiBindings, /showTransitSignalPriorityDiagnostics\s*\?\s*GetTransitSignalPriorityDiagnostics\(selectedEntity,\s*tspSettings,\s*selectedJunction\)/);
   assert.match(uiBindings, /diagnostics\s*=\s*tspDiagnostics/);
   assert.match(uiSystem, /ShouldRefreshMainPanelForDiagnostics\(\)/);
   assert.match(uiSystem, /m_MainPanelState\s*==\s*MainPanelState\.Main/);
@@ -595,7 +595,7 @@ test("backend writes selected transit signal priority diagnostics to a trace fil
 test("backend derives selected junction panel and diagnostics from a shared snapshot", async () => {
   const uiBindings = await repoSource("Systems/UI/UISystem.UIBIndings.cs");
   const mainPanelStart = uiBindings.indexOf("protected string GetMainPanel()");
-  const mainPanelEnd = uiBindings.indexOf("else if (m_MainPanelState == MainPanelState.CustomPhase)", mainPanelStart);
+  const mainPanelEnd = uiBindings.indexOf("else if (panelState == MainPanelState.CustomPhase)", mainPanelStart);
   const mainPanelSource = uiBindings.slice(mainPanelStart, mainPanelEnd);
   const traceStart = uiBindings.indexOf("private void WriteTspDiagnosticsTraceEvent");
   const traceEnd = uiBindings.indexOf("private object GetTspSignalConfigurationTrace", traceStart);
@@ -606,7 +606,7 @@ test("backend derives selected junction panel and diagnostics from a shared snap
   assert.notEqual(traceStart, -1);
   assert.notEqual(traceEnd, -1);
   assert.match(uiBindings, /private\s+SelectedJunctionDiagnosticsSnapshot\s+GetSelectedJunctionDiagnosticsSnapshot/);
-  assert.match(mainPanelSource, /SelectedJunctionDiagnosticsSnapshot\s+selectedJunction\s*=\s*GetSelectedJunctionDiagnosticsSnapshot\(\s*m_SelectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
+  assert.match(mainPanelSource, /SelectedJunctionDiagnosticsSnapshot\s+selectedJunction\s*=\s*GetSelectedJunctionDiagnosticsSnapshot\(\s*selectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
   assert.match(traceSource, /selectedJunction\s*=\s*selectedJunction\.ToTraceObject\(\)/);
 });
 
@@ -669,14 +669,14 @@ test("backend distinguishes selected junction option support from current visibi
 test("backend only builds per-edge selected junction trace details when diagnostics are enabled", async () => {
   const uiBindings = await repoSource("Systems/UI/UISystem.UIBIndings.cs");
   const mainPanelStart = uiBindings.indexOf("protected string GetMainPanel()");
-  const mainPanelEnd = uiBindings.indexOf("else if (m_MainPanelState == MainPanelState.CustomPhase)", mainPanelStart);
+  const mainPanelEnd = uiBindings.indexOf("else if (panelState == MainPanelState.CustomPhase)", mainPanelStart);
   const mainPanelSource = uiBindings.slice(mainPanelStart, mainPanelEnd);
   const snapshotStart = uiBindings.indexOf("private SelectedJunctionDiagnosticsSnapshot GetSelectedJunctionDiagnosticsSnapshot");
   const snapshotEnd = uiBindings.indexOf("private List<SelectedJunctionPatternSnapshot> GetAvailablePatternSnapshots", snapshotStart);
   const snapshotSource = uiBindings.slice(snapshotStart, snapshotEnd);
 
   assert.match(mainPanelSource, /bool\s+showTransitSignalPriorityDiagnostics\s*=\s*Mod\.m_Setting\s*!=\s*null\s*&&\s*Mod\.m_Setting\.m_ShowTransitSignalPriorityDiagnostics/);
-  assert.match(mainPanelSource, /GetSelectedJunctionDiagnosticsSnapshot\(\s*m_SelectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
+  assert.match(mainPanelSource, /GetSelectedJunctionDiagnosticsSnapshot\(\s*selectedEntity,\s*tspSettings,\s*showTransitSignalPriorityDiagnostics\s*\)/);
   assert.match(snapshotSource, /bool\s+includeDiagnosticsDetails/);
   assert.match(snapshotSource, /EdgeSummaries\s*=\s*includeDiagnosticsDetails\s*\?\s*GetSelectedJunctionEdgeSummaries\(edgeInfoArray\)\s*:\s*\[\]/);
 });
@@ -1364,7 +1364,7 @@ test("backend exposes bus approach index details", async () => {
 test("runtime can build public-car requests from bus approach samples", async () => {
   const runtime = await repoSource("Systems/TrafficLightSystems/Simulation/TransitSignalPriorityRuntime.cs");
   const helperStart = runtime.indexOf("public static bool TryBuildBusApproachRequestFromSample");
-  const helperEnd = runtime.indexOf("public static bool TryResolveActiveLocalRequest", helperStart);
+  const helperEnd = runtime.indexOf("TryResolveActiveLocalRequest(", helperStart);
   const helperSource = runtime.slice(helperStart, helperEnd);
   const requestStart = runtime.indexOf("private static bool TryBuildBusApproachRequestForLane");
   const requestEnd = runtime.indexOf("private static bool TryBuildPetitionerRequestForLane", requestStart);
@@ -1404,6 +1404,21 @@ test("bus diagnostics include request and suppression decisions", async () => {
   assert.doesNotMatch(uiBindings, /SuppressedAggressivePreemption/);
   assert.ok(locale["UI.LABEL[C2VM.TrafficLightsEnhancement.TSPDiagnosticsBusDecision]"]);
   assert.ok(locale["UI.LABEL[C2VM.TrafficLightsEnhancement.TSPDiagnosticsBusDecisionSuppressedNearSideStop]"]);
+});
+
+test("bus no-progress diagnostics expose the measured interval and localized suppression reason", async () => {
+  const uiBindings = await repoSource("Systems/UI/UISystem.UIBIndings.cs");
+  const panel = await source("src/mods/components/main-panel/content.tsx");
+  const locale = JSON.parse(await repoSource("Locale.json"));
+
+  assert.match(uiBindings, /SuppressedNoProgress => "Suppressed: no progress"/);
+  assert.match(uiBindings, /valueLabel = busApproachDebug\.m_BusDecision == TransitSignalPriorityBusDecision\.SuppressedNoProgress/);
+  assert.match(uiBindings, /label = "TSPDiagnosticsBusNoProgressTicks", value = busApproachDebug\.m_BusNoProgressTicks/);
+  assert.match(uiBindings, /noProgressTicks = busApproachDebug\.m_BusNoProgressTicks/);
+  assert.match(uiBindings, /noProgressSuppressed = busApproachDebug\.m_BusNoProgressSuppressed/);
+  assert.match(panel, /row\.valueLabel\s*\?\s*translate\(`UI\.LABEL\[C2VM\.TrafficLightsEnhancement\.\$\{row\.valueLabel\}\]`\)\s*\?\?\s*row\.value\s*:\s*row\.value/);
+  assert.equal(locale["UI.LABEL[C2VM.TrafficLightsEnhancement.TSPDiagnosticsBusDecisionSuppressedNoProgress]"], "Suppressed: no progress");
+  assert.equal(locale["UI.LABEL[C2VM.TrafficLightsEnhancement.TSPDiagnosticsBusNoProgressTicks]"], "Bus no-progress ticks");
 });
 
 test("bus priority builds bus approach index without requiring diagnostics", async () => {
